@@ -288,6 +288,13 @@ namespace Frost
                 Row(L.T("Otomatik gizle"), null, Segmented(new[] { L.T("Pencere değince"), L.T("Her zaman"), L.T("Sadece tam ekranda") }, new[] { "smart", "always", "never" }, Cfg.autoHide, k => dock.SetAutoHide(k))),
                 Row(L.T("Pencereler Dock'un altına girmesin"), L.T("Büyütülmüş pencereler Dock'un üstünde durur"), Switch(Cfg.reserveSpace, on => dock.SetReserveSpace(on))),
                 Row(L.T("Windows görev çubuğunu gizle"), L.T("Gizliyken sistem tepsisine menü çubuğundaki ••• ile ulaşılır"), Switch(Cfg.hideTaskbar, on => dock.SetHideTaskbar(on))));
+            Section(L.T("Sağ köşe", "Right corner"));
+            Group(
+                Row(L.T("Ayraçlar tutamak gibi", "Dividers work as a handle"), L.T("Dock'taki dikey çizgilere sağ tıklayınca Dock ayarları açılır, yukarı-aşağı sürükleyince simgeler büyüyüp küçülür. Boş yer aramana gerek kalmaz.", "Right-click a vertical divider in the Dock for Dock settings, or drag it up and down to resize the icons. No need to hunt for empty space."), new Border()),
+                Row(L.T("İndirilenler yığını", "Downloads stack"), L.T("Çöp kutusunun yanında; simgesi en yeni üç dosyadan oluşan bir destedir. Tıklayınca dosyalar ızgarada açılır.", "Next to the Trash; its icon is a pile of the three newest files. Click to open them in a grid."),
+                    Switch(Cfg.dockDownloads, on => dock.SetDockDownloads(on))),
+                Row(L.T("Küçültülen pencereler sağ köşede", "Minimized windows in the right corner"), L.T("Küçültülen her pencere çöpün yanında, uygulama simgeli küçük bir resim olarak durur; tıklayınca açılır. Kapalıyken pencere uygulamanın simgesine iner.", "Each minimized window waits next to the Trash as a small picture with its app icon; click to open it. When off, windows go into their app icon."),
+                    Switch(Cfg.minimizeToCorner, on => dock.SetMinimizeToCorner(on))));
             Section(L.T("Görünüm"));
             Group(
                 Row(L.T("Uygulama adlarını göster"), L.T("Simgenin üzerine gelince adı görünür"), Switch(Cfg.showLabels, on => { Cfg.showLabels = on; dock.SaveSettings(); })),

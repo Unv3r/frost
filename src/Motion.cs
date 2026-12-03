@@ -71,6 +71,7 @@ namespace Frost
 
         // Sahne Yöneticisi gibi Frost'un kendi küçültmeleri animasyonsuz olsun
         public void Skip(IntPtr h) { skip.Add(h); }
+        public BitmapSource SnapshotOf(IntPtr h) { Snap s; return snaps.TryGetValue(h, out s) ? s.img : null; }
 
         // Öndeki pencerenin son görüntüsü arka planda tutulur (küçülünce artık yakalanamaz)
         int tick;
@@ -124,6 +125,7 @@ namespace Frost
             try
             {
                 Snap s;
+                dock.PrepareMinimized(h);   // küçültülenler köşesi açıksa kutucuk hemen eklenir
                 if (!snaps.TryGetValue(h, out s)) return;   // görüntüsü yoksa animasyon yok (Windows'unki de kapalı: anında küçülür)
                 var target = dock.IconRectFor(h);
                 Play(s.img, s.rect, target, false, null);

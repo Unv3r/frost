@@ -39,6 +39,7 @@ namespace Frost
         double dpi = 1;
 
         public bool On { get { return on; } }
+        public bool Holds(IntPtr h) { return on && parked.Contains(h); }
 
         public StageManager(DockWindow d)
         {

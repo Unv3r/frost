@@ -53,6 +53,7 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Animated wallpaper** | *Aurora*: slowly flowing clouds of color that change through the day; *Drift*: the current wallpaper slowly zooms and pans. Sits behind the desktop icons, pauses when nobody can see it and (optionally) on battery. The accent color and menu bar follow its colors. |
 | **More widgets** | Reminders (add one by typing "3:30pm meeting" and pressing Enter) and battery with connected Bluetooth devices and their battery level. |
 | **Theme packs** | *Settings → Appearance*: Daylight, Midnight, Aurora, Drift and Plain change the wallpaper, theme, animated wallpaper, Dock icons, glass and corners at once. Save your own look as a pack; *Go back* restores the look from before the first pack. |
+| **Dock corner** | The Dock's dividers are a handle: right-click for Dock settings, drag up or down to resize the icons. Minimized windows wait next to the Trash as small pictures with their app icon; a Downloads stack shows the newest three files as a pile; the Trash lifts when a file is dragged over it and crumples when it's emptied. |
 | **Languages** | English and Turkish. By default Frost follows the Windows display language; change it under *Settings → General*. |
 
 ## Requirements
@@ -149,7 +150,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, Dock'a akarak küçülme, odak karartma, duvar kâğıdına uyan renkler ve menü çubuğu, tutarlı Dock simgeleri, yuvarlak ekran köşeleri, yumuşak panel geçişleri, açılış karşılaması, hareketli duvar kâğıdı (kutup ışıkları ve süzülen), tema paketleri, hatırlatıcı ve pil/Bluetooth cihaz widget'ları, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, Dock'a akarak küçülme, odak karartma, duvar kâğıdına uyan renkler ve menü çubuğu, tutarlı Dock simgeleri, yuvarlak ekran köşeleri, yumuşak panel geçişleri, açılış karşılaması, hareketli duvar kâğıdı (kutup ışıkları ve süzülen), Dock köşesi (tutamak ayraçlar, küçültülen pencereler, İndirilenler yığını, canlı çöp kutusu), tema paketleri, hatırlatıcı ve pil/Bluetooth cihaz widget'ları, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 

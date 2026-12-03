@@ -146,6 +146,8 @@ namespace Frost
         public int wallpaperMinutes { get; set; }
         public bool wallpaperTheme { get; set; }      // gece koyu, gündüz açık tema
         public string wallpaperOriginal { get; set; }
+        public bool minimizeToCorner { get; set; }    // küçültülen pencereler Dock'un sağında kutucuk olarak
+        public bool dockDownloads { get; set; }       // Dock'ta İndirilenler yığını
 
         public DockConfig()
         {
@@ -176,6 +178,7 @@ namespace Frost
             minimizeAnim = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
+            minimizeToCorner = dockDownloads = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
@@ -560,13 +563,16 @@ namespace Frost
         public TranslateTransform bounce;
         public double size;
         public List<WinInfo> wins = new List<WinInfo>();
+        public IntPtr minH;                 // küçültülmüş pencere kutucuğu
+        public ScaleTransform pulse;
+        public RotateTransform tilt;
         public string Kind { get { return cfg.kind ?? "app"; } }
     }
 
     class Slot { public DockEntry entry; public double center; }
 
     // ------------------------------------------------------------------ Dock penceresi
-    public class DockWindow : Window
+    public partial class DockWindow : Window
     {
         const double Pad = 6, DotH = 7, Gap = 6, SepMargin = 7;
         const string TrashParse = "::{645FF040-5081-101B-9F08-00AA002B30CE}";
@@ -646,6 +652,7 @@ namespace Frost
             MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { var en = FindEntry(e.OriginalSource as DependencyObject); if (en != null && en.Kind == "app") { Launch(en.cfg); Bounce(en); } } };
             DragOver += OnDragOver;
             Drop += OnDrop;
+            DragLeave += (s, e) => LiftTrash(false);
 
             animTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) };
             animTimer.Tick += (s, e) => AnimTick();
@@ -761,7 +768,8 @@ namespace Frost
             labelBg = B(dark ? "#F22C2C2E" : "#F5F2F2F4");
             labelFg = B(dark ? "#FFF5F5F7" : "#FF1D1D1F");
             labelBorder = B(dark ? "#33FFFFFF" : "#1F000000");
-            sepBrush = B(dark ? "#4DFFFFFF" : "#40000000");
+            sepBrush = B(dark ? "#40FFFFFF" : "#30000000");
+            sepHover = B(dark ? "#B3FFFFFF" : "#8C000000");
             string xaml = MenuXaml
                 .Replace("{BG}", dark ? "#F52C2C2E" : "#FAF7F7F9")
                 .Replace("{FG}", dark ? "#FFF2F2F2" : "#FF1D1D1F")
@@ -857,6 +865,9 @@ namespace Frost
             pinned.Clear(); extras.Clear();
             foreach (var c in cfg.items) pinned.Add(CreateEntry(c, true));
             trash = CreateEntry(new DockItemConfig { name = L.T("Çöp Kutusu"), kind = "trash" }, false);
+            CreateDownloads();
+            minis.Clear();
+            if (lastWins != null) SyncMinis(lastWins);
             RebuildPanel();
             Reposition();
             if (live) { SetAppBarPos(); RefreshRunning(); if (menubar != null) menubar.ApplyTheme(); }
@@ -866,7 +877,10 @@ namespace Frost
         {
             var e = new DockEntry { cfg = c, pinned = isPinned, size = cfg.iconSize };
             e.bounce = new TranslateTransform();
-            e.img = new Image { Source = IconFor(c), Width = e.size, Height = e.size, Stretch = Stretch.Uniform, RenderTransform = e.bounce, VerticalAlignment = VerticalAlignment.Bottom };
+            e.pulse = new ScaleTransform(1, 1);
+            e.tilt = new RotateTransform(0);
+            var tg = new TransformGroup(); tg.Children.Add(e.pulse); tg.Children.Add(e.tilt); tg.Children.Add(e.bounce);
+            e.img = new Image { Source = IconFor(c), Width = e.size, Height = e.size, Stretch = Stretch.Uniform, RenderTransform = tg, RenderTransformOrigin = new Point(0.5, 1), VerticalAlignment = VerticalAlignment.Bottom };
             RenderOptions.SetBitmapScalingMode(e.img, BitmapScalingMode.HighQuality);
             e.dot = new Ellipse { Width = 4, Height = 4, Fill = dotBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
             e.root = new Grid { Width = e.size, Margin = new Thickness(Gap / 2, 0, Gap / 2, 0), Background = HitBrush, Tag = e, VerticalAlignment = VerticalAlignment.Bottom };
@@ -882,6 +896,8 @@ namespace Frost
             string k = c.kind ?? "app";
             if (k == "launchpad") return LaunchpadIcon();
             if (k == "trash") return Shell.TrashIcon() ?? PlaceholderIcon();
+            if (k == "downloads") return DownloadsIcon() ?? PlaceholderIcon();
+            if (k == "minwin") return PlaceholderIcon();
             ImageSource img = null;
             if (!string.IsNullOrEmpty(c.aumid)) img = Shell.Icon("shell:AppsFolder\\" + c.aumid, true);
             if (img == null && !string.IsNullOrEmpty(c.exe) && File.Exists(c.exe)) img = Shell.FileIcon(c.exe, 0, true);
@@ -926,8 +942,11 @@ namespace Frost
             layout.Clear();
             baseTotal = 0;
             foreach (var e in pinned) AddSlot(e);
+            sepLines.Clear();
             if (extras.Count > 0) { AddSeparator(); foreach (var e in extras) AddSlot(e); }
             AddSeparator();
+            foreach (var e in minis) AddSlot(e);
+            if (downloads != null) AddSlot(downloads);
             AddSlot(trash);
             foreach (var e in pinned.Concat(extras)) e.dot.Opacity = e.wins.Count > 0 ? 1 : 0;
         }
@@ -940,17 +959,6 @@ namespace Frost
             panel.Children.Add(e.root);
         }
 
-        void AddSeparator()
-        {
-            double w = 1 + SepMargin * 2;
-            layout.Add(new Slot { entry = null, center = baseTotal + w / 2 });
-            baseTotal += w;
-            panel.Children.Add(new Border
-            {
-                Width = 1, Height = cfg.iconSize * 0.72, Background = sepBrush, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(SepMargin, 0, SepMargin, DotH + cfg.iconSize * 0.14)
-            });
-        }
 
         void Reposition()
         {
@@ -1137,6 +1145,7 @@ namespace Frost
             try { if (dim != null) { dim.Disable(); dim.Close(); } } catch { }
             try { if (cfg.windowsAccent) WindowsAccent.Restore(); } catch { }
             try { corners.Disable(); } catch { }
+            StopDownloadsWatch();
             try { if (live != null) { live.Stop(); live = null; } } catch { }
         }
 
@@ -1303,9 +1312,9 @@ namespace Frost
             double size = cfg.iconSize * dpi;
             try
             {
-                foreach (var e in AllEntries)
+                foreach (var e in minis.Concat(AllEntries))
                 {
-                    if (!e.wins.Any(w => w.h == h) || e.img == null || !e.img.IsVisible) continue;
+                    if (!(e.minH == h || e.wins.Any(w => w.h == h)) || e.img == null || !e.img.IsVisible) continue;
                     var p = e.img.PointToScreen(new Point(0, 0));
                     double s2 = e.img.ActualWidth * dpi;
                     double y = Math.Min(p.Y, sh - s2 - 4 * dpi);
@@ -1507,6 +1516,35 @@ namespace Frost
                     break;
                 case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false) + ", menü çubuğu koyu: " + Accent.TopDark); break;
                 case 34: OpenSettings("appearance"); break;
+                case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
+                    try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
+                    break;
+                case 38:   // test: test-query.txt'deki klasörün deste simgesini kaydet
+                    try
+                    {
+                        var src = StackIcon(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()) as BitmapSource;
+                        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(src));
+                        using (var fs = File.Create(System.IO.Path.Combine(Dir, "stack-test.png"))) enc.Save(fs);
+                    }
+                    catch (Exception ex) { Log("Deste testi: " + ex.Message); }
+                    break;
+                case 37:   // test: Dock'u (gizli olsa da) koyu bir zemin üzerine çizip kaydet
+                    try
+                    {
+                        int w = (int)Math.Ceiling(dockGrid.ActualWidth) + 40, h = (int)Math.Ceiling(dockGrid.ActualHeight) + 40;
+                        var dv = new DrawingVisual();
+                        using (var dc = dv.RenderOpen())
+                        {
+                            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x14, 0x2A, 0x5C)), null, new Rect(0, 0, w, h));
+                            dc.DrawRectangle(new VisualBrush(dockGrid), null, new Rect(20, 20, dockGrid.ActualWidth, dockGrid.ActualHeight));
+                        }
+                        var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); rtb.Render(dv);
+                        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+                        using (var fs = File.Create(System.IO.Path.Combine(Dir, "dock-test.png"))) enc.Save(fs);
+                        Log("Dock: küçültülenler=" + minis.Count + " indirilenler=" + (downloads != null) + " ayraç=" + sepLines.Count);
+                    }
+                    catch (Exception ex) { Log("Dock testi: " + ex.Message); }
+                    break;
                 case 36: if (settings != null) { settings.TestCloseClick(); Log("Ayarlar kapandı: " + (settings == null)); } break;
                 case 35: if (widgets != null) widgets.RenderTest(System.IO.Path.Combine(Dir, "widgets-test.png")); break;
                 case 29:   // test: karşılamayı test-query.txt'deki dikdörtgende (x,y,w,h) önizle
@@ -1795,6 +1833,15 @@ namespace Frost
                 Canvas.SetTop(label, Math.Max(0, c.Y - label.DesiredSize.Height - 10));
                 FadeLabel(true);
             }
+            else if (hot == null && hovering && !dragging && sepPress == null && cfg.showLabels && OverSeparator(wp))
+            {
+                labelText.Text = L.T("Sağ tık: Dock ayarları  ·  Sürükle: boyut", "Right-click: Dock settings  ·  Drag: size");
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Point bt = bg.TranslatePoint(new Point(0, 0), rootGrid);
+                Canvas.SetLeft(label, Math.Max(4, Math.Min(ActualWidth - label.DesiredSize.Width - 4, wp.X - label.DesiredSize.Width / 2)));
+                Canvas.SetTop(label, Math.Max(0, bt.Y - label.DesiredSize.Height - 10));
+                FadeLabel(true);
+            }
             else FadeLabel(false);
 
             SyncGlass();
@@ -1913,7 +1960,8 @@ namespace Frost
             foreach (var k in order) if (!newExtras.Contains(found[k])) newExtras.Add(found[k]);
             bool changed = newExtras.Count != extras.Count || newExtras.Where((q, i) => extras[i] != q).Any();
             extras = newExtras;
-            if (changed) RebuildPanel();
+            bool minisChanged = SyncMinis(wins);
+            if (changed || minisChanged) RebuildPanel();
             else foreach (var e in pinned.Concat(extras)) e.dot.Opacity = e.wins.Count > 0 ? 1 : 0;
         }
 
@@ -1979,6 +2027,7 @@ namespace Frost
 
         void OnLeftDown(object sender, MouseButtonEventArgs e)
         {
+            if (SepDown(e)) return;
             var en = FindEntry(e.OriginalSource as DependencyObject);
             if (en == null) return;
             HidePreview();
@@ -1989,6 +2038,7 @@ namespace Frost
 
         void OnMove(object sender, MouseEventArgs e)
         {
+            if (SepMove(e)) return;
             if (pressEntry == null || !IsMouseCaptured) return;
             Point p = e.GetPosition(this);
             if (!dragging && pressEntry.pinned && (Math.Abs(p.X - pressPt.X) > 8 || Math.Abs(p.Y - pressPt.Y) > 8)) dragging = true;
@@ -2013,6 +2063,7 @@ namespace Frost
 
         void OnLeftUp(object sender, MouseButtonEventArgs e)
         {
+            if (SepUp()) { e.Handled = true; return; }
             if (IsMouseCaptured) ReleaseMouseCapture();
             var en = pressEntry;
             pressEntry = null;
@@ -2050,6 +2101,10 @@ namespace Frost
                     case "trash":
                         if (!ActivateExplorerWindow(Shell.Name(TrashParse))) Process.Start("explorer.exe", "shell:RecycleBinFolder");
                         return;
+                    case "minwin":
+                        ClickMini(e);
+                        return;
+                    case "downloads":
                     case "folder":
                         if (cfg.dockFolderStack && Directory.Exists(e.cfg.launch))
                         {
@@ -2552,12 +2607,14 @@ namespace Frost
             {
                 var en = FindEntry(e.OriginalSource as DependencyObject);
                 e.Effects = (en != null && en.Kind == "trash") ? DragDropEffects.Move : DragDropEffects.Link;
+                LiftTrash(en != null && en.Kind == "trash");
             }
             e.Handled = true;
         }
 
         void OnDrop(object sender, DragEventArgs e)
         {
+            LiftTrash(false);
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null) return;
             var en = FindEntry(e.OriginalSource as DependencyObject);
@@ -2573,6 +2630,7 @@ namespace Frost
                     catch (Exception ex) { Log("Çöpe atılamadı: " + ex.Message); }
                 }
                 RefreshTrash();
+                Crumple(trash);
                 return;
             }
             foreach (var f in files) AddPinnedPath(f);
@@ -2634,6 +2692,8 @@ namespace Frost
 
         void EntryMenu(DockEntry e)
         {
+            if (e.Kind == "minwin") { MiniMenu(e); return; }
+            if (e.Kind == "downloads") { DownloadsMenu(e); return; }
             var cm = new ContextMenu();
             if (e.Kind == "launchpad")
             {
@@ -2653,7 +2713,7 @@ namespace Frost
             if (e.Kind == "trash")
             {
                 cm.Items.Add(Mi(L.T("Çöp Kutusunu Aç"), () => Click(e)));
-                cm.Items.Add(Mi(L.T("Çöp Kutusunu Boşalt…"), () => { N.SHEmptyRecycleBin(hwnd, null, 0); RefreshTrash(); }));
+                cm.Items.Add(Mi(L.T("Çöp Kutusunu Boşalt…"), EmptyTrash));
                 ShowMenu(cm); return;
             }
             if (e.wins.Count > 0)
