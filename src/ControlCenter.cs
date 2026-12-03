@@ -1,4 +1,4 @@
-// Frost Kontrol Merkezi: Wi-Fi, Bluetooth, koyu mod, odak zamanlayıcısı, parlaklık, ses ve çalan medya tek panelde.
+﻿// Frost Kontrol Merkezi: Wi-Fi, Bluetooth, koyu mod, odak zamanlayıcısı, parlaklık, ses ve çalan medya tek panelde.
 using System;
 using System.Linq;
 using System.Management;
@@ -159,6 +159,9 @@ namespace Frost
         Image mediaArt; Border mediaBox, mediaArtBox;
         FrostSlider volSlider, brSlider;
         FrameworkElement brRow;
+        StackPanel mixer;
+        bool mixerAll;
+        int ticks;
 
         public ControlCenterWindow(DockWindow d) : base(d, "Frost Kontrol Merkezi")
         {
@@ -257,6 +260,8 @@ namespace Frost
             volSlider.Changed += v => Audio.SetLevel(v);
             volSlider.IconClick += () => { Audio.ToggleMute(); Update(false); };
             vp.Children.Add(volSlider);
+            mixer = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            vp.Children.Add(mixer);
             sliders.Children.Add(vp);
             body.Children.Add(Card(sliders, new Thickness(0, 10, 0, 0)));
 
@@ -314,6 +319,7 @@ namespace Frost
                 var ft = dock.FocusClock;
                 SetDot(focusDot, ft != null && ft.Running);
                 focusSub.Text = ft != null && ft.Running ? ft.Remaining : L.T("Zamanlayıcı", "Timer");
+                if (full || ++ticks % 3 == 0) FillMixer();
                 if (full)
                 {
                     ThreadPool.QueueUserWorkItem(_ =>
@@ -347,6 +353,45 @@ namespace Frost
                 }
             }
             catch (Exception ex) { DockWindow.Log("Kontrol Merkezi: " + ex.Message); }
+        }
+
+        // Uygulama başına ses: çalanlar her zaman, diğerleri "Tüm uygulamalar" ile
+        void FillMixer()
+        {
+            if (mixer == null) return;
+            if (!dock.Config.appVolumes) { mixer.Visibility = Visibility.Collapsed; return; }
+            if (Mouse.LeftButton == MouseButtonState.Pressed && mixer.IsMouseOver) return;   // sürüklerken yeniden kurma
+            var list = AppVolumes.List();
+            mixer.Children.Clear();
+            var shown = list.Where(a => mixerAll || a.active).ToList();
+            foreach (var a in shown)
+            {
+                var app = a;
+                var g = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                FrameworkElement ic = app.icon != null ? (FrameworkElement)new Image { Source = app.icon, Width = 18, Height = 18 } : Glyph(app.system ? "" : "", 13, fg2);
+                ic.HorizontalAlignment = HorizontalAlignment.Left; ic.VerticalAlignment = VerticalAlignment.Center;
+                g.Children.Add(ic);
+                var nm = T(app.name, 12, fg, FontWeights.Normal); nm.Margin = new Thickness(0, 0, 6, 0); nm.ToolTip = app.name;
+                Grid.SetColumn(nm, 1); g.Children.Add(nm);
+                var sl = new FrostSlider(app.muted ? "" : "", fg, dark) { Height = 20, Margin = new Thickness(0) };
+                sl.Value = app.muted ? 0 : app.level;
+                sl.Changed += v => { app.SetLevel(v); sl.Icon = v < 0.01 ? "" : ""; };
+                sl.IconClick += () => { app.ToggleMute(); sl.Value = app.muted ? 0 : app.level; sl.Icon = app.muted ? "" : ""; };
+                Grid.SetColumn(sl, 2); g.Children.Add(sl);
+                mixer.Children.Add(g);
+            }
+            int others = list.Count - list.Count(a => a.active);
+            if (others > 0 || mixerAll)
+            {
+                var more = Clickable(new Border { Padding = new Thickness(4, 3, 4, 3), Child = T(mixerAll ? L.T("Sadece çalanlar", "Only playing") : string.Format(L.T("Tüm uygulamalar ({0})", "All apps ({0})"), list.Count), 11.5, fg2, FontWeights.Normal) },
+                    () => { mixerAll = !mixerAll; FillMixer(); }, 6);
+                more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 4, 0, 0);
+                mixer.Children.Add(more);
+            }
+            mixer.Visibility = mixer.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         async void ToggleRadio(bool bt)

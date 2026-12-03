@@ -89,6 +89,10 @@ namespace Frost
         public string stacksGroup { get; set; }     // kind | date
         public bool stacksEdgeReveal { get; set; }
         public bool spotlight { get; set; }
+        public bool quickLook { get; set; }           // Gezginde Boşluk: Hızlı Bakış
+        public bool calendarPanel { get; set; }       // saate tıklayınca takvim paneli
+        public bool appVolumes { get; set; }          // Kontrol Merkezi'nde uygulama başına ses
+        public bool spotlightBookmarks { get; set; }
         public string spotlightHotkey { get; set; }   // alt+space | ctrl+space | ctrl+shift+space
         public bool controlCenter { get; set; }       // menü çubuğundaki düğme Frost Kontrol Merkezi'ni açar
         public bool missionHotkey { get; set; }       // Ctrl+Alt+Shift+↑
@@ -135,6 +139,7 @@ namespace Frost
             stacksHotkey = true;
             stacksGroup = "kind";
             stacksEdgeReveal = true;
+            quickLook = calendarPanel = appVolumes = spotlightBookmarks = true;
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
@@ -1108,6 +1113,51 @@ namespace Frost
         DesktopStacks stacks;
         SpotlightWindow spotlight;
         FolderStackWindow folderStack;
+        QuickLookWindow quickLook;
+        CalendarPanel calendar;
+        DateTime qlRefreshAt;
+
+        public void ToggleCalendar()
+        {
+            try { if (calendar == null) calendar = new CalendarPanel(this); calendar.Toggle(); }
+            catch (Exception ex) { Log("Takvim paneli: " + ex); }
+        }
+
+        IntPtr QuickLookHook(KBDLLHOOKSTRUCT k, bool down)
+        {
+            if (!down) return IntPtr.Zero;
+            bool mods = ((N.GetAsyncKeyState(0x11) | N.GetAsyncKeyState(0x12) | N.GetAsyncKeyState(0x10) | N.GetAsyncKeyState(0x5B) | N.GetAsyncKeyState(0x5C)) & 0x8000) != 0;
+            if (quickLook != null && quickLook.IsVisible)
+            {
+                if ((k.vkCode == 0x20 || k.vkCode == 0x1B) && !mods) { Dispatcher.BeginInvoke(new Action(quickLook.HideLook)); return (IntPtr)1; }
+                if (k.vkCode >= 0x21 && k.vkCode <= 0x28)   // ok tuşları / Page / Home / End: seçim değişince önizleme de değişsin
+                {
+                    qlRefreshAt = DateTime.Now;
+                    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+                    t.Tick += (s, e) => { t.Stop(); if (quickLook != null) quickLook.Refresh(); };
+                    t.Start();
+                }
+                return IntPtr.Zero;
+            }
+            if (k.vkCode == 0x20 && !mods)
+            {
+                IntPtr fg;
+                if (QuickLookWindow.ExplorerListFocused(out fg))
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            if (quickLook == null) quickLook = new QuickLookWindow(this);
+                            if (!quickLook.Open(fg)) SendCombo(0x20);   // seçim yoksa Boşluk Gezgin'e normal ulaşsın
+                        }
+                        catch (Exception ex) { Log("Hızlı Bakış: " + ex.Message); }
+                    }));
+                    return (IntPtr)1;
+                }
+            }
+            return IntPtr.Zero;
+        }
         ControlCenterWindow controlCenter;
         MissionControlWindow mission;
         ClipboardHistory clip;
@@ -1196,6 +1246,10 @@ namespace Frost
                 case 4: ShowClipboard(); break;
                 case 5: StartScreenshot("menu"); break;
                 case 6: Workspaces.SaveWithPrompt(this); break;
+                case 7: ToggleCalendar(); break;
+                case 15:   // test: Hızlı Bakış'ı test-query.txt içindeki dosyayla aç
+                    try { if (quickLook == null) quickLook = new QuickLookWindow(this); string qp = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")); if (quickLook.IsVisible && qp == "") quickLook.HideLook(); else quickLook.ShowPath(qp); } catch (Exception ex) { Log("Hızlı Bakış testi: " + ex); }
+                    break;
                 case 12: if (ShotOverlay.Current != null) ShotOverlay.Current.Close(); break;   // test: ekran görüntüsü katmanını kapat
                 case 13: OpenSettings("tools"); break;
                 case 14: OpenSettings("windows"); break;
@@ -1868,6 +1922,11 @@ namespace Frost
                 int msg = wParam.ToInt32();
                 bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
                 bool isWin = k.vkCode == 0x5B || k.vkCode == 0x5C;
+                if (!injected && cfg.quickLook && !switcherOpen)
+                {
+                    IntPtr ql = QuickLookHook(k, down);
+                    if (ql != IntPtr.Zero) return ql;
+                }
                 if (!injected && groups != null && !switcherOpen)
                 {
                     IntPtr gr = GroupHook(k, down, up);
@@ -2024,7 +2083,7 @@ namespace Frost
         const int WidgetsHotkeyId = 31;                                                   // Ctrl+Alt+W: widget'ları öne getir
         const int SpotlightHotkeyId = 32, MissionHotkeyId = 33, ClipHotkeyId = 34, ShotHotkeyId = 35;   // 35, 36, 37: ekran görüntüsü 3/4/5
         public static readonly Dictionary<string, int> PanelArgs = new Dictionary<string, int>
-        { { "--spotlight", 1 }, { "--control-center", 2 }, { "--mission-control", 3 }, { "--clipboard", 4 }, { "--screenshot", 5 } };
+        { { "--calendar", 7 }, { "--spotlight", 1 }, { "--control-center", 2 }, { "--mission-control", 3 }, { "--clipboard", 4 }, { "--screenshot", 5 } };
         const int StacksHotkeyId = 30;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
         string lastLayoutKey; DateTime lastLayoutAt; int layoutCycle;
 

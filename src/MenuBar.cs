@@ -311,7 +311,7 @@ namespace Frost
             right.Children.Add(focusItem);
             right.Children.Add(Item(Glyph("", 15), b => { if (dock.Config.controlCenter) dock.ToggleControlCenter(); else DockWindow.SendCombo(0x5B, 0x41); }, null));           // Hızlı Ayarlar (Win+A)
             clockText = Text("", false);
-            right.Children.Add(Item(clockText, b => DockWindow.SendCombo(0x5B, 0x4E), null));                     // Bildirimler ve takvim (Win+N)
+            right.Children.Add(Item(clockText, b => { if (dock.Config.calendarPanel) dock.ToggleCalendar(); else DockWindow.SendCombo(0x5B, 0x4E); }, null));                     // Bildirimler ve takvim (Win+N)
         }
 
         // ---------------------------------------------------------- durum bilgileri

@@ -291,6 +291,8 @@ namespace Frost
                 Row(L.T("Otomatik gizle"), L.T("Fare ekranın üst kenarına gelince görünür"), Switch(Cfg.menuBarAutoHide, on => dock.SetMenuBarAutoHide(on))));
             Section(L.T("Saat ve durum"));
             Group(
+                Row(L.T("Saate tıklayınca takvim", "Calendar when clicking the clock"), L.T("Ay görünümü, hafta numaraları, resmi tatiller ve bayramlar. Kapalıyken Windows bildirim merkezi açılır.", "Month view, week numbers and public holidays. When off, the Windows notification center opens."),
+                    Switch(Cfg.calendarPanel, on => { Cfg.calendarPanel = on; dock.SaveSettings(); })),
                 Row(L.T("Saatte saniyeleri göster"), null, Switch(Cfg.clockSeconds, on => { Cfg.clockSeconds = on; dock.SaveSettings(); })),
                 Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })));
         }
@@ -536,10 +538,17 @@ namespace Frost
                 Row(L.T("Spotlight araması", "Spotlight search"), L.T("Uygulama, dosya, Windows ayarı; hesap makinesi (12*7, sqrt(2)), birim (5 km to mi) ve döviz (100 usd to try) çevirme; web araması. Menü çubuğundaki büyüteç de Spotlight'ı açar.", "Apps, files and Windows settings; calculator (12*7, sqrt(2)), unit (5 km to mi) and currency (100 usd to eur) conversion; web search. The magnifier in the menu bar opens it too."),
                     Switch(Cfg.spotlight, on => dock.SetSpotlight(on, null))),
                 Row(L.T("Kısayol", "Shortcut"), L.T("Launchpad ile aynı tuş seçilirse Launchpad öncelikli olur", "If Launchpad uses the same keys, Launchpad wins"),
-                    Segmented(new[] { "Alt+Space", "Ctrl+Space", "Ctrl+Shift+Space" }, new[] { "alt+space", "ctrl+space", "ctrl+shift+space" }, sk, k => dock.SetSpotlight(Cfg.spotlight, k))));
+                    Segmented(new[] { "Alt+Space", "Ctrl+Space", "Ctrl+Shift+Space" }, new[] { "alt+space", "ctrl+space", "ctrl+shift+space" }, sk, k => dock.SetSpotlight(Cfg.spotlight, k))),
+                Row(L.T("Tarayıcı yer imlerinde ara", "Search browser bookmarks"), L.T("Chrome, Edge ve Brave yer imleri bu bilgisayardaki dosyalarından okunur; hiçbir yere gönderilmez. Ayrıca: son kullanılan dosyalar, sistem komutları (kilitle, uyku, kapat…) ve emoji (:kalp).", "Chrome, Edge and Brave bookmarks are read from their files on this computer and never sent anywhere. Also: recent files, system commands (lock, sleep, shut down…) and emoji (:heart)."),
+                    Switch(Cfg.spotlightBookmarks, on => { Cfg.spotlightBookmarks = on; dock.SaveSettings(); })));
+            Section(L.T("Hızlı Bakış", "Quick Look"));
+            Group(Row(L.T("Gezginde Boşluk ile önizle", "Preview with Space in File Explorer"), L.T("Dosya Gezgini'nde bir dosya seçiliyken Boşluk'a bas: resim, video, ses, PDF ve metin dosyaları açılmadan görünür. Ok tuşlarıyla sonraki dosyaya geçilir; Boşluk ya da Esc kapatır.", "Select a file in File Explorer and press Space: images, video, audio, PDFs and text appear without opening them. Arrow keys move to the next file; Space or Esc closes."),
+                Switch(Cfg.quickLook, on => { Cfg.quickLook = on; dock.SaveSettings(); })));
             Section(L.T("Kontrol Merkezi", "Control Center"));
             Group(Row(L.T("Menü çubuğunda Kontrol Merkezi", "Control Center in the menu bar"), L.T("Wi-Fi, Bluetooth, koyu mod, odak, parlaklık, ses ve çalan medya. Kapalıyken düğme Windows Hızlı Ayarlar'ı açar.", "Wi-Fi, Bluetooth, dark mode, focus, brightness, sound and media. When off, the button opens Windows Quick Settings."),
-                Switch(Cfg.controlCenter, on => { Cfg.controlCenter = on; dock.SaveSettings(); })));
+                Switch(Cfg.controlCenter, on => { Cfg.controlCenter = on; dock.SaveSettings(); })),
+                Row(L.T("Uygulama başına ses", "Per-app volume"), L.T("Ses kaydırıcısının altında ses çıkaran her uygulamanın kendi kaydırıcısı olur", "Each app that plays sound gets its own slider under the volume slider"),
+                    Switch(Cfg.appVolumes, on => { Cfg.appVolumes = on; dock.SaveSettings(); })));
             Section(L.T("Pano geçmişi", "Clipboard history"));
             Group(Row(L.T("Pano geçmişi  (Ctrl+Alt+V)", "Clipboard history  (Ctrl+Alt+V)"), L.T("Son 60 kopyalanan metin, görsel ve dosya. Enter yapıştırır, Ctrl+1…9 hızlı seçer, Delete siler. Geçmiş yalnızca bellekte tutulur; parola yöneticilerinin kopyaladıkları kaydedilmez.", "Your last 60 copied texts, images and files. Enter pastes, Ctrl+1…9 picks quickly, Delete removes. History lives only in memory; password manager copies are skipped."),
                 Switch(Cfg.clipboardHistory, on => dock.SetClipboardHistory(on))));

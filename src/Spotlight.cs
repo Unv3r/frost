@@ -23,6 +23,7 @@ namespace Frost
         public string group, title, subtitle, path, copyText;
         public ImageSource icon;
         public string glyph;           // simge yoksa Fluent simgesi
+        public string emoji;
         public Action open, reveal;    // Enter / Ctrl+Enter
         public int score;
     }
@@ -40,6 +41,7 @@ namespace Frost
         readonly DispatcherTimer debounce;
         List<SpotResult> results = new List<SpotResult>();
         List<SpotResult> fileResults = new List<SpotResult>();
+        List<SpotResult> recentResults = new List<SpotResult>();
         SpotResult currencyResult;
         int sel, seq;
         readonly List<Border> rows = new List<Border>();
@@ -75,7 +77,9 @@ namespace Frost
         {
             box.Foreground = fg; box.CaretBrush = accent; box.SelectionBrush = accent; hint.Foreground = fg2;
             box.Text = "";
+            results = new List<SpotResult>(); recentResults = new List<SpotResult>();
             Render();
+            Search();
         }
 
         protected override void OnShown() { box.Focus(); Keyboard.Focus(box); }
@@ -113,7 +117,7 @@ namespace Frost
         void QuickSearch()   // anında olanlar: uygulamalar, ayarlar, hesap; dosyalar bir an sonra gelir
         {
             string q = box.Text.Trim();
-            fileResults = new List<SpotResult>(); currencyResult = null;
+            fileResults = new List<SpotResult>(); recentResults = new List<SpotResult>(); currencyResult = null;
             Compose(q);
         }
 
@@ -121,12 +125,16 @@ namespace Frost
         {
             string q = box.Text.Trim();
             int my = ++seq;
-            if (q.Length < 2) return;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                var files = FindFiles(q);
-                Dispatcher.BeginInvoke(new Action(() => { if (my == seq) { fileResults = files; Compose(q); } }));
+                List<SpotResult> rec;
+                try { rec = SpotExtras.RecentFiles(q, q.Length == 0 ? 8 : 4).ToList(); } catch { rec = new List<SpotResult>(); }
+                var files = q.Length < 2 ? new List<SpotResult>() : FindFiles(q);
+                var known = new HashSet<string>(rec.Select(r => r.path), StringComparer.OrdinalIgnoreCase);
+                files = files.Where(f => !known.Contains(f.path)).ToList();
+                Dispatcher.BeginInvoke(new Action(() => { if (my == seq) { fileResults = files; recentResults = rec; Compose(q); } }));
             });
+            if (q.Length < 2) return;
             var cur = CurrencyQuery(q);
             if (cur != null)
                 ThreadPool.QueueUserWorkItem(_ =>
@@ -144,16 +152,26 @@ namespace Frost
                 var calc = Calculate(q); if (calc != null) all.Add(calc);
                 var unit = Convert(q); if (unit != null) all.Add(unit);
                 if (currencyResult != null) all.Add(currencyResult);
+                bool emojiOnly = q.StartsWith(":");
+                if (emojiOnly) all.AddRange(SpotExtras.Emojis(q, 12));
+                if (!emojiOnly)
+                {
+                all.AddRange(SpotExtras.Commands(dock, q).Take(3));
                 all.AddRange(Apps(q).Take(6));
                 all.AddRange(Settings(q).Take(4));
+                all.AddRange(recentResults);
+                if (dock.Config.spotlightBookmarks) all.AddRange(SpotExtras.BookmarkResults(q, 4));
+                }
                 all.AddRange(fileResults.Where(f => f.group == L.T("Klasörler", "Folders")).Take(4));
                 all.AddRange(fileResults.Where(f => f.group != L.T("Klasörler", "Folders")).Take(8));
+                if (!emojiOnly) all.AddRange(SpotExtras.Emojis(q, 4));
                 all.Add(new SpotResult
                 {
                     group = "Web", title = string.Format(L.T("\"{0}\" için web'de ara", "Search the web for \"{0}\""), q), glyph = "",
-                    subtitle = "Google", open = () => Process.Start(new ProcessStartInfo("https://www.google.com/search?q=" + Uri.EscapeDataString(q)) { UseShellExecute = true })
+                    subtitle = "Google", score = -1, open = () => Process.Start(new ProcessStartInfo("https://www.google.com/search?q=" + Uri.EscapeDataString(q)) { UseShellExecute = true })
                 });
             }
+            else all.AddRange(recentResults);   // boş kutu: son kullanılan dosyalar
             // en iyi eşleşme: en yüksek puanlı uygulama/ayar ya da hesap sonucu en üste
             var best = all.Where(r => r.score >= 80).OrderByDescending(r => r.score).FirstOrDefault();
             if (best != null) { all.Remove(best); best.group = L.T("En İyi Eşleşme", "Top Hit"); all.Insert(0, best); }
@@ -519,6 +537,7 @@ namespace Frost
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 FrameworkElement ic;
                 if (r.icon != null) ic = new Image { Source = r.icon, Width = 28, Height = 28 };
+                else if (r.emoji != null) ic = new TextBlock { Text = r.emoji, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 22 };
                 else ic = Glyph(r.glyph ?? "", 20, accent);
                 ic.HorizontalAlignment = HorizontalAlignment.Left; ic.VerticalAlignment = VerticalAlignment.Center;
                 g.Children.Add(ic);

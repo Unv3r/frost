@@ -21,8 +21,10 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Desktop stacks** | Desktop files are grouped by type (folders, programs, games, web apps, development, utilities, images, documents…) or by date. Each stack opens a resizable panel with search, Quick Look, rename and drag-and-drop. Shortcuts are sorted by what they point to. |
 | **Widgets** | Clock and calendar, weather (Open-Meteo), system status, media controls and notes. They stay visible during the corner peek; bring them to the front with `Ctrl+Alt+W`. |
 | **Window style** | Neutral title bars and thin gray borders on all windows. Turning it off restores the Windows defaults. |
-| **Spotlight** | `Alt+Space` (configurable). Apps, files (Windows Search index), Windows settings, a calculator (`12*7`, `sqrt(2)`), unit conversion (`5 km to mi`), currency conversion (`100 usd to eur`, ECB rates via Frankfurter) and web search. `Ctrl+Enter` shows the file location. |
-| **Control Center** | From the menu bar: Wi-Fi, Bluetooth, dark mode, focus timer, brightness (built-in displays), volume and now playing. |
+| **Spotlight** | `Alt+Space` (configurable). Apps, files (Windows Search index), Windows settings, a calculator (`12*7`, `sqrt(2)`), unit conversion (`5 km to mi`), currency conversion (`100 usd to eur`, ECB rates via Frankfurter), recent files, browser bookmarks (Chrome, Edge, Brave), system commands (`lock`, `sleep`, `restart`, `empty recycle bin`…), emoji (`:heart` copies it) and web search. `Ctrl+Enter` shows the file location. |
+| **Control Center** | From the menu bar: Wi-Fi, Bluetooth, dark mode, focus timer, brightness (built-in displays), volume with a slider for each app that plays sound, and now playing. |
+| **Quick Look** | Select a file in File Explorer and press `Space`: images, video, audio, PDFs, text and folders are previewed without opening them. Arrow keys move to the next file; `Space` or `Esc` closes. |
+| **Calendar** | Click the menu bar clock: month view with week numbers, public holidays (including Ramadan and Sacrifice Feasts in Turkey) and the next holidays. Buttons open Windows notifications and date settings. |
 | **Mission Control** | `Ctrl+Alt+Shift+↑` or the top-left hot corner. Live thumbnails of every window, a virtual desktop strip (switch, add, close) and workspaces. |
 | **Workspaces** | Save the current window layout by name and bring it back later; closed apps can be started and moved into place. |
 | **Clipboard history** | `Ctrl+Alt+V`. The last 60 texts, images and files you copied. Kept in memory only; password manager copies are skipped. |
@@ -69,6 +71,7 @@ This quits Frost, removes it from startup and brings the Windows taskbar back. Y
 | `Frost.exe --mission-control` | Toggle Mission Control |
 | `Frost.exe --clipboard` | Open clipboard history |
 | `Frost.exe --screenshot` | Screenshot toolbar |
+| `Frost.exe --calendar` | Toggle the calendar |
 | `Frost.exe --quit` | Quit and restore the taskbar |
 
 Settings are stored in `%LOCALAPPDATA%\Frost\dock.json` and the log in `%LOCALAPPDATA%\Frost\dock.log`.
@@ -92,7 +95,10 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 | `src/Stacks.cs`, `src/StackPopup.cs`, `src/FileDrops.cs` | Desktop stacks |
 | `src/Widgets.cs` | Desktop widgets |
 | `src/Panels.cs` | Shared frosted-glass panel |
-| `src/Spotlight.cs` | Spotlight search |
+| `src/Spotlight.cs`, `src/SpotExtras.cs` | Spotlight search; recent files, bookmarks, commands, emoji |
+| `src/QuickLook.cs` | Quick Look in File Explorer |
+| `src/Calendar.cs` | Calendar panel and holidays |
+| `src/AppVolume.cs` | Per-app volume (Windows audio sessions) |
 | `src/ControlCenter.cs` | Control Center, volume/brightness/radio helpers |
 | `src/MissionControl.cs` | Mission Control and virtual desktops |
 | `src/Workspaces.cs` | Saved window layouts |
@@ -106,7 +112,7 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 
 ## Privacy
 
-Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Clipboard history is never written to disk.
+Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Spotlight reads browser bookmarks from their files on this computer; they are never sent anywhere. Clipboard history is never written to disk.
 
 ## Notes
 
@@ -116,7 +122,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
@@ -138,7 +144,8 @@ Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınc
 | Win+ok | Gruptaki pencereler arasında geç |
 | Ctrl+Alt+Y | Masaüstü yığınlarını öne getir |
 | Ctrl+Alt+W | Widget'ları öne getir |
-| Alt+Boşluk | Spotlight |
+| Alt+Boşluk | Spotlight (son dosyalar, yer imleri, komutlar, `:kalp` ile emoji) |
+| Boşluk (Dosya Gezgini'nde) | Hızlı Bakış |
 | Ctrl+Alt+Shift+↑ | Görev Kontrolü (sol üst köşe de açar) |
 | Ctrl+Alt+V | Pano geçmişi |
 | Ctrl+Alt+Shift+3 / 4 / 5 | Ekran görüntüsü: tüm ekran / bölge / araç çubuğu |
