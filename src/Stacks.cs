@@ -115,7 +115,7 @@ namespace Frost
         IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
             if (msg == 0x21) { handled = true; return (IntPtr)3; }   // WM_MOUSEACTIVATE -> MA_NOACTIVATE
-            if (msg == 0x46 && !front)                                // WM_WINDOWPOSCHANGING: z-sırasını en alta sabitle (öne getirilmediyse)
+            if (msg == 0x46 && !front && !PeekOverlay.Raising)                                // WM_WINDOWPOSCHANGING: z-sırasını en alta sabitle (öne getirilmediyse)
             {
                 var wp = (WINDOWPOS)Marshal.PtrToStructure(l, typeof(WINDOWPOS));
                 wp.hwndInsertAfter = new IntPtr(1);                    // HWND_BOTTOM

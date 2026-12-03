@@ -26,6 +26,7 @@ namespace Frost
         readonly DispatcherTimer timer;
         DateTime inSince = DateTime.MinValue;
         bool peeking;
+        PeekOverlay overlay;
 
         // Masaüstünü Göster durumu: kaydırılan pencereler ve asıl konumları
         readonly Dictionary<IntPtr, RECT> spread = new Dictionary<IntPtr, RECT>();
@@ -130,6 +131,7 @@ namespace Frost
             TickCorners(p, sw, sh, button, bl);
             if (!dock.Config.cornerPeek || DesktopShown) { if (peeking) Peek(false); inSince = DateTime.MinValue; return; }
             bool inCorner = p.X >= sw - 3 && p.Y >= sh - 3;
+            if (testHold) return;
             if (inCorner && !button)
             {
                 if (inSince == DateTime.MinValue) inSince = DateTime.Now;
@@ -142,17 +144,18 @@ namespace Frost
             }
         }
 
-        public void TestPeek(bool on) { Peek(on); }
+        bool testHold;   // test: fare köşede olmasa da önizleme açık kalsın
+        public void TestPeek(bool on) { testHold = on; Peek(on); }
 
         void Peek(bool on)
         {
             peeking = on;
             try
             {
-                IntPtr desk = N.FindWindow("Progman", null);
-                if (on) dock.SetPeekReveal(true);   // gizlenmiş Dock ve menü çubuğu önizlemede görünsün
-                DwmpActivateLivePreview(on ? 1 : 0, desk, hwnd, 1, IntPtr.Zero);   // 1: masaüstü önizlemesi
-                if (!on) dock.SetPeekReveal(false);
+                // Windows'un önizlemesi (DwmpActivateLivePreview) Frost pencerelerini de gizliyor; kendi katmanımız onları üstte tutar
+                if (overlay == null) overlay = new PeekOverlay(dock);
+                if (on) { dock.SetPeekReveal(true); overlay.Begin(); }
+                else { overlay.End(); dock.SetPeekReveal(false); }
             }
             catch (Exception ex) { DockWindow.Log("Masaüstü önizlemesi çalışmadı: " + ex.Message); }
         }
@@ -343,6 +346,138 @@ namespace Frost
             var a = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(120));
             a.Completed += (s, e) => { if (!shown) Hide(); };
             BeginAnimation(OpacityProperty, a);
+        }
+    }
+}
+
+namespace Frost
+{
+    // Frost'un kendi masaüstü önizlemesi: Windows'un önizlemesi Frost pencerelerini de gizlediği için
+    // uygulamaların üstüne masaüstünün canlı görüntüsünü (DWM küçük resmi) koyar, Dock / menü çubuğu /
+    // yığınlar / araç takımları bu katmanın üstüne çıkar. Hiçbir uygulama penceresine dokunulmaz.
+    public class PeekOverlay : Window
+    {
+        [StructLayout(LayoutKind.Sequential)] struct RECTI { public int l, t, r, b; public RECTI(int a, int b2, int c, int d) { l = a; t = b2; r = c; b = d; } }
+        [StructLayout(LayoutKind.Sequential)] struct THUMBPROPS { public int dwFlags; public RECTI rcDestination, rcSource; public byte opacity; public int fVisible, fSourceClientAreaOnly; }
+        [DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
+        [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
+        [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref THUMBPROPS p);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, int key, byte alpha, int flags);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+
+        public static bool Raising;   // yığınlar / araç takımları en alta kendini sabitlemesin
+        readonly DockWindow dock;
+        IntPtr hwnd, thumb;
+        readonly List<IntPtr> lowered = new List<IntPtr>();   // önizleme bitince yeniden masaüstü katmanına inecekler
+        DispatcherTimer fade;
+        int alpha;
+        bool active;
+
+        public PeekOverlay(DockWindow d)
+        {
+            dock = d;
+            Title = "Frost Önizleme";
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
+            Background = Brushes.Black;
+            try
+            {
+                // DWM küçük resmi alınamazsa en azından duvar kâğıdı görünsün
+                string wp = DynamicWallpaper.Current();
+                if (!string.IsNullOrEmpty(wp) && System.IO.File.Exists(wp))
+                {
+                    var bi = new System.Windows.Media.Imaging.BitmapImage();
+                    bi.BeginInit(); bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 1920; bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bi.EndInit();
+                    Background = new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
+                }
+            }
+            catch { }
+            SourceInitialized += (s, e) =>
+            {
+                hwnd = new WindowInteropHelper(this).Handle;
+                // araç penceresi, odak almaz, tıklamalar geçer, katmanlı (saydamlıkla belirsin)
+                N.SetWindowLong(hwnd, -20, N.GetWindowLong(hwnd, -20) | 0x80 | 0x08000000 | 0x20 | 0x80000);
+                SetLayeredWindowAttributes(hwnd, 0, 0, 2);
+                int on = 1; MB.DwmSetWindowAttribute(hwnd, 12, ref on, 4);
+                HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+                {
+                    if (msg == 0x21) { handled = true; return (IntPtr)3; }   // WM_MOUSEACTIVATE -> MA_NOACTIVATE
+                    return IntPtr.Zero;
+                });
+            };
+            fade = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+            fade.Tick += (s, e) => Step();
+        }
+
+        public bool Active { get { return active; } }
+
+        public void Begin()
+        {
+            if (active) return;
+            active = true;
+            var src = PresentationSource.FromVisual(dock);
+            double dpi = src != null && src.CompositionTarget != null ? src.CompositionTarget.TransformToDevice.M11 : 1;
+            Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight;
+            alpha = 0;
+            if (hwnd == IntPtr.Zero) new WindowInteropHelper(this).EnsureHandle();
+            SetLayeredWindowAttributes(hwnd, 0, 0, 2);
+            Show();
+            int w = (int)Math.Round(Width * dpi), h = (int)Math.Round(Height * dpi);
+            IntPtr desk = N.FindWindow("Progman", null);
+            if (thumb == IntPtr.Zero && desk != IntPtr.Zero && DwmRegisterThumbnail(hwnd, desk, out thumb) == 0)
+            {
+                var p = new THUMBPROPS { dwFlags = 0x1 | 0x4 | 0x8 | 0x10, rcDestination = new RECTI(0, 0, w, h), opacity = 255, fVisible = 1, fSourceClientAreaOnly = 0 };
+                DwmUpdateThumbnailProperties(thumb, ref p);
+            }
+            RaiseOwn();
+            fade.Start();
+        }
+
+        public void End()
+        {
+            if (!active) return;
+            active = false;
+            fade.Start();
+        }
+
+        void Step()
+        {
+            alpha = active ? Math.Min(255, alpha + 40) : Math.Max(0, alpha - 50);
+            SetLayeredWindowAttributes(hwnd, 0, (byte)alpha, 2);
+            if (active && alpha >= 255) fade.Stop();
+            if (!active && alpha <= 0)
+            {
+                fade.Stop();
+                if (thumb != IntPtr.Zero) { DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; }
+                Hide();
+                foreach (var h in lowered)
+                {
+                    N.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // HWND_NOTOPMOST
+                    N.SetWindowPos(h, new IntPtr(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);    // HWND_BOTTOM
+                }
+                lowered.Clear();
+                Raising = false;
+            }
+        }
+
+        // Frost'un görünür pencerelerini (z-sırası korunarak) önizleme katmanının üstüne çıkarır
+        void RaiseOwn()
+        {
+            var own = new List<IntPtr>();
+            N.EnumWindows((h, l) =>
+            {
+                if (h == hwnd || !IsWindowVisible(h)) return true;
+                uint pid; N.GetWindowThreadProcessId(h, out pid);
+                if (pid == dock.SelfPid) own.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            Raising = true;
+            lowered.Clear();
+            own.Reverse();   // alttan üste doğru: her biri bir öncekinin üstüne gelir
+            foreach (var h in own)
+            {
+                if ((N.GetWindowLong(h, -20) & 0x8) == 0) lowered.Add(h);   // WS_EX_TOPMOST değildi
+                N.SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
         }
     }
 }

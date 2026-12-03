@@ -89,7 +89,7 @@ namespace Frost
         // ---------------------------------------------------------- pencere katmanı
         IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
-            if (msg == 0x46 && !front)   // WM_WINDOWPOSCHANGING: tıklansa da (not yazarken) masaüstü katmanında kal
+            if (msg == 0x46 && !front && !PeekOverlay.Raising)   // WM_WINDOWPOSCHANGING: tıklansa da (not yazarken) masaüstü katmanında kal
             {
                 var wp = (WINDOWPOS)Marshal.PtrToStructure(l, typeof(WINDOWPOS));
                 wp.hwndInsertAfter = new IntPtr(1);
