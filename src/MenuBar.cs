@@ -53,6 +53,16 @@ namespace Frost
             DwmSetWindowAttribute(hwnd, 20, ref darkMode, 4);   // DWMWA_USE_IMMERSIVE_DARK_MODE
         }
 
+        public static void DisableAccent(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            var acc = new AccentPolicy { AccentState = 0 };
+            int size = Marshal.SizeOf(typeof(AccentPolicy));
+            IntPtr p = Marshal.AllocHGlobal(size);
+            try { Marshal.StructureToPtr(acc, p, false); var data = new WindowCompositionAttributeData { Attribute = 19, Data = p, SizeOfData = size }; SetWindowCompositionAttribute(hwnd, ref data); }
+            finally { Marshal.FreeHGlobal(p); }
+        }
+
         // Normal (katmansız) WPF penceresini cam efektine hazırlar: saydam arka plan, kenarlıksız, köşesiz
         public static void PrepareGlass(HwndSource src) { PrepareGlass(src, true); }
 
@@ -107,7 +117,7 @@ namespace Frost
 
         public void SetTheme(bool dark)
         {
-            MB.ApplyAcrylic(hwnd, dark, dark ? unchecked((int)0x60232020) : unchecked((int)0x2EF7F5F5));
+            MB.ApplyAcrylic(hwnd, dark, Accent.MixTint(dark ? unchecked((int)0x60232020) : unchecked((int)0x2EF7F5F5), dark, 0.10));
         }
 
         // Fiziksel piksel cinsinden konum/boyut; köşe yarıçapı için pencere bölgesi (region) kullanılır
@@ -242,7 +252,7 @@ namespace Frost
             if (hwnd == IntPtr.Zero) return;
             bool dark = dock.IsDark;
             // renk biçimi AABBGGRR
-            MB.ApplyAcrylic(hwnd, dark, dark ? unchecked((int)0x8C1E1C1C) : unchecked((int)0x66F6F3F3));
+            MB.ApplyAcrylic(hwnd, dark, Accent.MixTint(dark ? unchecked((int)0x8C1E1C1C) : unchecked((int)0x66F6F3F3), dark, 0.08));
         }
 
         TextBlock Text(string s, bool bold)
@@ -363,6 +373,8 @@ namespace Frost
                 add(string.Format(L.T("{0} dakika odaklan", "Focus for {0} minutes"), m), () => { dock.Config.focusMinutes = mm; dock.SaveSettings(); f.Start(mm); });
             }
             add(L.T("5 dakika mola", "5 minute break"), () => f.Start(5, true));
+            cm.Items.Add(new Separator { Style = (Style)dock.MenuRes["DockSep"] });
+            add((dock.FocusDimOn ? "✓  " : "") + L.T("Odak Karartma", "Focus Dimming") + "   Ctrl+Alt+Shift+F", () => dock.ToggleFocusDim());
             cm.IsOpen = true;
         }
 

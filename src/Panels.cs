@@ -1,4 +1,4 @@
-// Frost ortak paneli: buzlu cam zeminli, yuvarlak köşeli, odak alabilen açılır pencere.
+﻿// Frost ortak paneli: buzlu cam zeminli, yuvarlak köşeli, odak alabilen açılır pencere.
 // Spotlight, Kontrol Merkezi, pano geçmişi gibi pencereler bundan türer.
 using System;
 using System.Windows;
@@ -59,7 +59,7 @@ namespace Frost
             fg = B(dark ? "#FFF5F5F7" : "#FF1D1D1F");
             fg2 = B(dark ? "#A6F5F5F7" : "#8C1D1D1F");
             hover = B(dark ? "#1FFFFFFF" : "#14000000");
-            accent = B(dark ? "#FF0A84FF" : "#FF007AFF");
+            accent = B(Accent.Hex(dark));
             line = B(dark ? "#26FFFFFF" : "#1F000000");
             field = B(dark ? "#1AFFFFFF" : "#0F000000");
             frame.BorderBrush = B(dark ? "#33FFFFFF" : "#80FFFFFF");

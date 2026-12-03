@@ -42,6 +42,10 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Screen saver** | After 2–30 idle minutes: a big clock over a slowly zooming wallpaper. Not while a full-screen app or audio/video is playing; can lock the screen when it closes. |
 | **Battery alerts** | A small notice at 20% and 10%, and when the battery is full while charging. |
 | **Backup** | *Settings → General*: export settings, Dock, workspaces, notes and reminders to one `.frost` file and restore them on another computer. |
+| **Minimize animation** | A minimized window curves down into its Dock icon and grows back out when opened from the Dock. While on, Windows' own minimize/maximize animation is off for the session. |
+| **Focus dimming** | `Ctrl+Alt+Shift+F`: everything except the front window is dimmed and blurred; turns on by itself during a focus session. Click a dimmed window to bring it forward. |
+| **Wallpaper colors** | Frost's accent color and the Dock/menu bar glass tint follow the wallpaper's main color. Optionally Windows' accent color too (restored when turned off or when Frost quits). |
+| **Uniform Dock icons** | Every icon sits on the same rounded square (neutral or colored); square icons only get matching corners. |
 | **Languages** | English and Turkish. By default Frost follows the Windows display language; change it under *Settings → General*. |
 
 ## Requirements
@@ -110,6 +114,8 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 | `src/Toast.cs` | Notices, reminders, battery alerts |
 | `src/LiveIcons.cs` | Dock badges, download bar, calendar icon |
 | `src/Screensaver.cs`, `src/SysStats.cs`, `src/Backup.cs` | Screen saver, menu bar indicators, backup |
+| `src/Motion.cs` | Minimize animation, focus dimming |
+| `src/Visuals.cs` | Wallpaper colors, Windows accent, icon tiles |
 | `src/QuickLook.cs` | Quick Look in File Explorer |
 | `src/Calendar.cs` | Calendar panel and holidays |
 | `src/AppVolume.cs` | Per-app volume (Windows audio sessions) |
@@ -136,7 +142,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, Dock'a akarak küçülme, odak karartma, duvar kâğıdına uyan renkler, tutarlı Dock simgeleri, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
@@ -162,6 +168,7 @@ Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınc
 | Boşluk (Dosya Gezgini'nde) | Hızlı Bakış |
 | Ctrl+Alt+Shift+S | Sahne Yöneticisi |
 | Ctrl+Alt+Shift+T | Pencereyi her zaman üstte tut |
+| Ctrl+Alt+Shift+F | Odak karartma |
 | Ctrl+Alt+Shift+↑ | Görev Kontrolü (sol üst köşe de açar) |
 | Ctrl+Alt+V | Pano geçmişi |
 | Ctrl+Alt+Shift+3 / 4 / 5 | Ekran görüntüsü: tüm ekran / bölge / araç çubuğu |

@@ -1,4 +1,4 @@
-// Frost Alt+Tab: macOS Cmd+Tab tarzı uygulama geçişi + seçili uygulamanın pencereleri için canlı önizleme şeridi
+﻿// Frost Alt+Tab: macOS Cmd+Tab tarzı uygulama geçişi + seçili uygulamanın pencereleri için canlı önizleme şeridi
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -378,7 +378,7 @@ namespace Frost
                 {
                     iconGrid.Children.Add(new Border
                     {
-                        Background = B(dark ? "#FF0A84FF" : "#FF007AFF"), CornerRadius = new CornerRadius(11), MinWidth = 22, Height = 22, Padding = new Thickness(6, 0, 6, 0),
+                        Background = B(Accent.Hex(dark)), CornerRadius = new CornerRadius(11), MinWidth = 22, Height = 22, Padding = new Thickness(6, 0, 6, 0),
                         BorderBrush = Brushes.White, BorderThickness = new Thickness(1.5),
                         HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(-4, 0, 0, -4),
                         Child = new TextBlock { Text = string.Join("·", marked), Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeights.Bold, FontFamily = UiFont, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
@@ -508,7 +508,7 @@ namespace Frost
             bool dark = dock.IsDark;
             fg = B(dark ? "#FFF2F2F2" : "#FF1D1D1F");
             selBg = B(dark ? "#26FFFFFF" : "#17000000");
-            accent = B(dark ? "#FF0A84FF" : "#FF007AFF");
+            accent = B(Accent.Hex(dark));
             minBg = B(dark ? "#1AFFFFFF" : "#10000000");
             frame.BorderBrush = B(dark ? "#33FFFFFF" : "#99FFFFFF");
             MB.ApplyAcrylic(hwnd, dark, dark ? unchecked((int)0xB0232020) : unchecked((int)0x8CF7F5F5));

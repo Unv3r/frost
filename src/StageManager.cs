@@ -125,6 +125,7 @@ namespace Frost
             var it = new Item { h = w.h, w = w, shot = shot };
             if (front) side.Insert(0, it); else side.Add(it);
             parked.Add(w.h);
+            dock.SkipMinimizeAnim(w.h);
             N.ShowWindow(w.h, 7);   // SW_SHOWMINNOACTIVE
         }
 

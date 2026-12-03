@@ -1,4 +1,4 @@
-// Frost yığın paneli: arama, sıralama, klasörlerde gezinme, çoklu seçim, sürükle-bırak,
+﻿// Frost yığın paneli: arama, sıralama, klasörlerde gezinme, çoklu seçim, sürükle-bırak,
 // yeniden adlandırma, Hızlı Bakış (Boşluk) ve boyutlandırılabilir pencere
 using System;
 using System.Collections.Generic;
@@ -190,7 +190,7 @@ namespace Frost
             dark = dock.IsDark;
             fg = B(dark ? "#FFF2F2F7" : "#FF1D1D1F");
             fg2 = B(dark ? "#FF98989F" : "#FF6E6E73");
-            selBg = B(dark ? "#4D0A84FF" : "#330A84FF");
+            selBg = B(Accent.Hex(dark, dark ? (byte)0x4D : (byte)0x33));
             hoverBg = B(dark ? "#26FFFFFF" : "#14000000");
             chipBg = Brushes.Transparent;
             chipSel = B(dark ? "#40FFFFFF" : "#1F000000");
@@ -434,7 +434,7 @@ namespace Frost
                 {
                     e.Effects = FileDrops.EffectFor(e, it.path);
                     e.Handled = true;
-                    cell.Background = e.Effects == DragDropEffects.None ? Brushes.Transparent : B("#660A84FF");
+                    cell.Background = e.Effects == DragDropEffects.None ? Brushes.Transparent : B(Accent.Hex(dark, 0x66));
                     ShowDropHint(e.Effects, it.name);
                 };
                 cell.DragEnter += over;
@@ -490,7 +490,7 @@ namespace Frost
         void ShowDropHint(DragDropEffects eff, string folderName)
         {
             if (eff == DragDropEffects.None) { panel.BorderBrush = B(dark ? "#2EFFFFFF" : "#B3FFFFFF"); panel.BorderThickness = new Thickness(1); PaintSelection(); return; }
-            panel.BorderBrush = B("#FF0A84FF");
+            panel.BorderBrush = B(Accent.Hex(dark));
             panel.BorderThickness = new Thickness(2);
             string where = folderName ?? (CurrentFolder != null ? System.IO.Path.GetFileName(CurrentFolder) : L.T("Masaüstü"));
             status.Text = (eff == DragDropEffects.Move ? L.T("Taşınacak: ") : L.T("Kopyalanacak: ")) + where;

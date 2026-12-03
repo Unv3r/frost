@@ -197,6 +197,7 @@ namespace Frost
                 Tuple.Create("", "Odaklanmaya başla", "Start focus session", "odak odaklan zamanlayıcı pomodoro focus timer", (Action)(() => { if (dock.FocusClock != null) dock.FocusClock.Start(dock.Config.focusMinutes > 0 ? dock.Config.focusMinutes : 25); })),
                 Tuple.Create("", "Görev Yöneticisi", "Task Manager", "görev yöneticisi task manager işlemler", (Action)(() => Process.Start("taskmgr.exe"))),
                 Tuple.Create("", "Frost Ayarları", "Frost Settings", "frost ayarlar settings tercihler", (Action)(() => dock.OpenSettings())),
+                Tuple.Create("", "Odak karartma", "Focus dimming", "odak karartma karart dim focus", (Action)(() => dock.ToggleFocusDim())),
                 Tuple.Create("", "Sahne Yöneticisi", "Stage Manager", "sahne yöneticisi stage manager pencereler", (Action)(() => dock.ToggleStageManager())),
                 Tuple.Create("", "Pencereyi her zaman üstte tut", "Keep window on top", "her zaman üstte sabitle iğnele always on top pin", (Action)(() => dock.ToggleTopmost(N.GetForegroundWindow()))),
                 Tuple.Create("", "Ekran koruyucuyu başlat", "Start screen saver", "ekran koruyucu saat screensaver screen saver", (Action)(() => dock.ShowScreensaver())),

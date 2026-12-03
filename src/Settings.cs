@@ -103,7 +103,7 @@ namespace Frost
             groupBg = B(dark ? "#FF2C2C2E" : "#FFFFFFFF");
             groupBorder = B(dark ? "#1FFFFFFF" : "#14000000");
             sepBrush = B(dark ? "#1FFFFFFF" : "#14000000");
-            accent = B(dark ? "#FF0A84FF" : "#FF007AFF");
+            accent = B(Accent.Hex(dark));
             offBrush = B(dark ? "#FF48484A" : "#FFE5E5EA");
             segBg = B(dark ? "#FF3A3A3C" : "#FFE8E8ED");
             segSel = B(dark ? "#FF636366" : "#FFFFFFFF");
@@ -281,6 +281,8 @@ namespace Frost
                 Row(L.T("Buzlu cam zemin"), L.T("Dock'un arkası bulanık görünür"), Switch(Cfg.glass, on => dock.SetGlass(on))),
                 Row(L.T("Klasörleri yığın olarak aç", "Open folders as stacks"), L.T("Dock'taki klasöre tıklayınca en yeni öğeleri bir ızgarada gösterir. Klasör eklemek için Dock'a sürükleyip bırak.", "Clicking a folder in the Dock shows its newest items in a grid. To add a folder, drag it onto the Dock."),
                     Switch(Cfg.dockFolderStack, on => { Cfg.dockFolderStack = on; dock.SaveSettings(); })),
+                Row(L.T("Simge görünümü", "Icon look"), L.T("Kare zemin: her simge aynı yuvarlak kare zemine oturur, Dock tek elden çıkmış gibi görünür. Renkli zemin: zemin simgenin rengini alır.", "Tile: every icon sits on the same rounded square, so the Dock looks consistent. Colored: the tile takes the icon's color."),
+                    Segmented(new[] { L.T("Orijinal", "Original"), L.T("Kare zemin", "Tile"), L.T("Renkli zemin", "Colored") }, new[] { "original", "uniform", "color" }, Cfg.dockIconStyle ?? "original", k => dock.SetIconStyle(k))),
                 Row(L.T("Canlı simgeler", "Live icons"), L.T("Okunmamış bildirim rozetleri (ör. WhatsApp), tarayıcıda süren indirmeler için çubuk ve takvim simgesinde bugünün tarihi. Rozetler Windows'un bildirim kaydından bu bilgisayarda okunur.", "Unread notification badges (e.g. WhatsApp), a bar for downloads in progress and today's date on the calendar icon. Badges are read from Windows' notification store on this computer."),
                     Switch(Cfg.dockBadges, on => { Cfg.dockBadges = on; dock.SaveSettings(); })));
         }
@@ -379,6 +381,9 @@ namespace Frost
                     Switch(Cfg.windowHotkeys, on => dock.SetWindowHotkeys(on))),
                 Row(L.T("Animasyonlu geçiş"), L.T("Pencere yeni yerine sıçramak yerine yumuşakça kayar ve boyutlanır"),
                     Switch(Cfg.windowAnimations, on => dock.SetWindowAnimations(on))));
+            Section(L.T("Küçültme animasyonu", "Minimize animation"));
+            Group(Row(L.T("Dock'a akarak küçül", "Flow into the Dock"), L.T("Küçültülen pencere kıvrılarak Dock'taki simgesine iner; Dock'tan açınca oradan büyüyerek çıkar. Açıkken Windows'un kendi küçültme ve büyütme animasyonu kapanır, kapatınca geri gelir.", "A minimized window curves down into its Dock icon and grows back out when opened from the Dock. While on, Windows' own minimize and maximize animation is turned off; it comes back when you turn this off."),
+                Switch(Cfg.minimizeAnim, on => dock.SetMinimizeAnim(on))));
             Section(L.T("Kısayollar"));
             Group(
                 Row(L.T("Sol yarı  (tekrar: ⅔, ⅓)"), null, Keys("Ctrl", "Alt", "←")),
@@ -440,6 +445,12 @@ namespace Frost
                         dock.SetTheme(k);
                         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build));   // pencere de yeni temaya geçsin
                     })));
+            Section(L.T("Renkler", "Colors"));
+            Group(
+                Row(L.T("Vurgu rengi duvar kâğıdından", "Accent color from the wallpaper"), L.T("Duvar kâğıdının baskın rengi bulunur; seçimler, düğmeler, menüler ve Dock'un cam tonu bu renge uyar. Duvar kâğıdı değişince renk de değişir.", "The wallpaper's main color is found; selections, buttons, menus and the Dock's glass tint follow it, and change when the wallpaper changes."),
+                    Switch(Cfg.accentWallpaper, on => { dock.SetAccentWallpaper(on); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build)); })),
+                Row(L.T("Windows'un vurgu rengi de uysun", "Match Windows' accent color too"), L.T("Başlat menüsü, Windows ayarları ve seçim renkleri de aynı renge geçer. Kapatınca ya da Frost kapanınca eski renk geri gelir.", "The Start menu, Windows Settings and selections switch to the same color. Turning this off or quitting Frost brings the old color back."),
+                    Switch(Cfg.windowsAccent, on => dock.SetWindowsAccent(on))));
             Section(L.T("Masaüstü"));
             Group(
                 Row(L.T("Masaüstü Yığınları"), L.T("Masaüstündeki dosyalar türlerine göre düzenli yığınlarda durur; tıklayınca içleri açılır. Dosyalar taşınmaz, kapatınca eski masaüstü simgeleri geri gelir."),
@@ -662,6 +673,14 @@ namespace Frost
                     Switch(Cfg.menuFocus, on => { Cfg.menuFocus = on; dock.SaveSettings(); })),
                 Row(L.T("Odak süresi", "Focus length"), null,
                     Segmented(new[] { L.T("15 dk", "15 min"), L.T("25 dk", "25 min"), L.T("45 dk", "45 min"), L.T("60 dk", "60 min") }, new[] { "15", "25", "45", "60" }, Cfg.focusMinutes.ToString(), k => { Cfg.focusMinutes = int.Parse(k); dock.SaveSettings(); })));
+            Section(L.T("Odak karartma", "Focus dimming"));
+            Group(
+                Row(L.T("Odak karartma  (Ctrl+Alt+Shift+F)", "Focus dimming  (Ctrl+Alt+Shift+F)"), L.T("Öndeki pencere dışındaki her şey kararır. Karartılmış bir pencereye tıklayınca o öne gelir.", "Everything except the front window is dimmed. Click a dimmed window to bring it forward."),
+                    Switch(Cfg.focusDim, on => dock.SetFocusDim(on))),
+                Row(L.T("Arkayı bulanıklaştır", "Blur the background"), null, Switch(Cfg.focusDimBlur, on => dock.SetFocusDimBlur(on))),
+                Row(L.T("Odak zamanlayıcısıyla birlikte", "With the focus timer"), L.T("Odak oturumu sürerken kendiliğinden açılır, molada kapanır", "Turns on by itself during a focus session and off during breaks"),
+                    Switch(Cfg.focusDimWithTimer, on => { Cfg.focusDimWithTimer = on; dock.SaveSettings(); })),
+                Row(L.T("Kısayolu kullan", "Use the shortcut"), null, Switch(Cfg.focusDimHotkey, on => dock.SetDimHotkey(on))));
             Section(L.T("Ekran görüntüsü", "Screenshots"));
             Group(
                 Row(L.T("Kısayolları kullan", "Use shortcuts"), L.T("Ctrl+Alt+Shift+3 tüm ekran, +4 bölge (Boşluk: pencere), +5 araç çubuğu", "Ctrl+Alt+Shift+3 entire screen, +4 region (Space: window), +5 toolbar"),

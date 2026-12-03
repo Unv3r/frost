@@ -158,7 +158,7 @@ namespace Frost
             fg2 = B(dark ? "#A6F5F5F7" : "#991D1D1F");
             cardBg = B(dark ? "#B81E1E20" : "#E0F6F6F8");
             cardLine = B(dark ? "#22FFFFFF" : "#80FFFFFF");
-            accent = B(dark ? "#FF0A84FF" : "#FF007AFF");
+            accent = B(Accent.Hex(dark));
             track = B(dark ? "#26FFFFFF" : "#1A000000");
             column.Children.Clear();
             clockText = null; weatherBox = null; sysBox = null; mediaCard = null; notesBox = null;

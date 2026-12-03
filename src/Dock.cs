@@ -102,6 +102,14 @@ namespace Frost
         public bool menuCpu { get; set; }
         public bool menuRam { get; set; }
         public bool menuNet { get; set; }
+        public bool minimizeAnim { get; set; }        // küçültürken Dock'a akarak inen animasyon
+        public bool accentWallpaper { get; set; }     // vurgu rengi duvar kâğıdından
+        public bool windowsAccent { get; set; }       // Windows'un vurgu rengi de eşitlensin
+        public string dockIconStyle { get; set; }     // original | uniform | color
+        public bool focusDim { get; set; }
+        public bool focusDimBlur { get; set; }
+        public bool focusDimWithTimer { get; set; }   // odak zamanlayıcısı çalışırken karart
+        public bool focusDimHotkey { get; set; }      // Ctrl+Alt+Shift+F
         public bool calendarPanel { get; set; }       // saate tıklayınca takvim paneli
         public bool appVolumes { get; set; }          // Kontrol Merkezi'nde uygulama başına ses
         public bool spotlightBookmarks { get; set; }
@@ -154,6 +162,8 @@ namespace Frost
             quickLook = calendarPanel = appVolumes = spotlightBookmarks = true;
             batteryAlerts = stageHotkey = topmostHotkey = desktopRulesFollow = dockBadges = true;
             desktopRules = new List<DesktopRule>();
+            minimizeAnim = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
+            dockIconStyle = "uniform";
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
@@ -743,7 +753,8 @@ namespace Frost
                 .Replace("{BG}", dark ? "#F52C2C2E" : "#FAF7F7F9")
                 .Replace("{FG}", dark ? "#FFF2F2F2" : "#FF1D1D1F")
                 .Replace("{BORDER}", dark ? "#33FFFFFF" : "#1A000000")
-                .Replace("{SEP}", dark ? "#26FFFFFF" : "#1F000000");
+                .Replace("{SEP}", dark ? "#26FFFFFF" : "#1F000000")
+                .Replace("#FF0A84FF", Accent.Hex(dark));
             menuRes = (ResourceDictionary)XamlReader.Parse(xaml);
         }
 
@@ -864,6 +875,7 @@ namespace Frost
             if (img == null && !string.IsNullOrEmpty(c.exe) && File.Exists(c.exe)) img = Shell.Icon(c.exe, true);
             if (img == null) img = Shell.Icon(c.launch, true);
             if (img == null && !string.IsNullOrEmpty(c.launch) && !c.launch.Contains("\\")) img = Shell.Icon(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), c.launch), true);
+            if (img != null && k == "app") img = IconStyle.Tile(img, cfg.dockIconStyle, dark, (c.aumid ?? c.exe ?? c.launch ?? c.name));
             return img ?? PlaceholderIcon();
         }
 
@@ -970,6 +982,10 @@ namespace Frost
             try { focus = new FocusTimer(this); } catch (Exception fEx) { Log("Odak zamanlayıcısı: " + fEx.Message); }
             if (cfg.clipboardHistory) { try { clip = new ClipboardHistory(this); } catch (Exception cEx) { Log("Pano geçmişi: " + cEx.Message); } }
             try { wallpaper = new DynamicWallpaper(this); wallpaper.Apply(false); } catch (Exception wEx) { Log("Dinamik duvar kâğıdı: " + wEx.Message); }
+            Accent.Enabled = cfg.accentWallpaper;
+            Accent.Refresh(this, OnAccentChanged);
+            try { minimizeFx = new MinimizeEffect(this); if (cfg.minimizeAnim) minimizeFx.Enable(); } catch (Exception mEx) { Log("Küçültme animasyonu: " + mEx.Message); }
+            if (cfg.focusDim) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetFocusDim(true)));
             try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
             try { battery = new BatteryWatch(this); } catch (Exception bEx) { Log("Pil uyarıları: " + bEx.Message); }
             try { screensaver = new Screensaver(this); } catch (Exception sEx) { Log("Ekran koruyucu: " + sEx.Message); }
@@ -999,6 +1015,7 @@ namespace Frost
             if (msg == 0x312 && w.ToInt64() == ClipHotkeyId) { ShowClipboard(); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == TopmostHotkeyId) { ToggleTopmost(IntPtr.Zero); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == StageHotkeyId) { ToggleStageManager(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == DimHotkeyId) { ToggleFocusDim(); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() >= ShotHotkeyId && w.ToInt64() <= ShotHotkeyId + 2) { StartScreenshot(new[] { "full", "region", "menu" }[w.ToInt32() - ShotHotkeyId]); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == StacksHotkeyId) { if (stacks != null) stacks.ToggleFront(); handled = true; return IntPtr.Zero; }
             if (msg == abMsg && w.ToInt64() == 1) SetAppBarPos();   // ABN_POSCHANGED
@@ -1099,6 +1116,9 @@ namespace Frost
             try { if (battery != null) battery.Stop(); } catch { }
             try { if (assigner != null) assigner.Stop(); } catch { }
             try { if (badges != null) badges.Stop(); } catch { }
+            try { if (minimizeFx != null) minimizeFx.Disable(); } catch { }   // Windows'un kendi animasyonu geri gelir
+            try { if (dim != null) { dim.Disable(); dim.Close(); } } catch { }
+            try { if (cfg.windowsAccent) WindowsAccent.Restore(); } catch { }
         }
 
         void OnDisplayChanged(object s, EventArgs e)
@@ -1108,6 +1128,8 @@ namespace Frost
 
         void OnPrefChanged(object s, UserPreferenceChangedEventArgs e)
         {
+            if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General)
+                Dispatcher.BeginInvoke(new Action(() => Accent.Refresh(this, OnAccentChanged)));
             if (cfg.theme != "auto") return;
             Dispatcher.BeginInvoke(new Action(() => { if (dark == SystemLight()) RecreateAll(true); }));
         }
@@ -1126,6 +1148,12 @@ namespace Frost
             overlapActive = cfg.autoHide == "smart" && !fsActive && Overlaps(fg);
             if (++abCheck % 5 == 0) CheckAppBar();
             if (menubar != null) menubar.Watch(fg, fsActive);
+            if (cfg.focusDimWithTimer && !cfg.focusDim && focus != null)   // odak oturumu sürerken otomatik karartma
+            {
+                bool want = focus.Running && !focus.IsBreak;
+                if (want && !FocusDimOn) { dimByTimer = true; ApplyDim(true); }
+                else if (!want && dimByTimer) { dimByTimer = false; ApplyDim(false); }
+            }
             if (stacks != null) stacks.Watch(fg);
             if (groups != null) groups.Watch(fg);
             if (corner != null)
@@ -1153,6 +1181,85 @@ namespace Frost
         }
 
         public bool StageOn { get { return stage != null && stage.On; } }
+
+        MinimizeEffect minimizeFx;
+        FocusDim dim;
+        bool dimByTimer;
+
+        public void SkipMinimizeAnim(IntPtr h) { if (minimizeFx != null && minimizeFx.On) minimizeFx.Skip(h); }
+
+        public void SetMinimizeAnim(bool on)
+        {
+            cfg.minimizeAnim = on; SaveConfig();
+            if (minimizeFx == null) return;
+            if (on) minimizeFx.Enable(); else minimizeFx.Disable();
+        }
+
+        void OnAccentChanged()
+        {
+            IconStyle.Clear();
+            RecreateAll(true);
+            if (cfg.windowsAccent && cfg.accentWallpaper) WindowsAccent.Apply(Accent.Get(dark));
+        }
+
+        public void SetAccentWallpaper(bool on)
+        {
+            cfg.accentWallpaper = on; SaveConfig();
+            Accent.Enabled = on;
+            OnAccentChanged();
+            if (!on && cfg.windowsAccent) WindowsAccent.Restore();
+        }
+
+        public void SetWindowsAccent(bool on)
+        {
+            cfg.windowsAccent = on; SaveConfig();
+            if (on) WindowsAccent.Apply(Accent.Get(dark)); else WindowsAccent.Restore();
+        }
+
+        public void SetIconStyle(string style) { cfg.dockIconStyle = style; SaveConfig(); IconStyle.Clear(); RecreateAll(true); }
+
+        public bool FocusDimOn { get { return dim != null && dim.On; } }
+
+        public void SetFocusDim(bool on)
+        {
+            cfg.focusDim = on; SaveConfig();
+            dimByTimer = false;
+            ApplyDim(on);
+        }
+
+        void ApplyDim(bool on)
+        {
+            try
+            {
+                if (on) { if (dim == null) dim = new FocusDim(this); dim.Enable(cfg.focusDimBlur); }
+                else if (dim != null) dim.Disable();
+            }
+            catch (Exception ex) { Log("Odak karartma: " + ex.Message); }
+        }
+
+        public void ToggleFocusDim() { SetFocusDim(!FocusDimOn); }
+
+        public void SetFocusDimBlur(bool on) { cfg.focusDimBlur = on; SaveConfig(); if (FocusDimOn) dim.Enable(on); }
+
+        // Ekran piksellerinde, pencerenin Dock'taki simgesinin yeri (Dock gizliyse ekranın alt kenarı)
+        public Rect IconRectFor(IntPtr h)
+        {
+            double sw = SystemParameters.PrimaryScreenWidth * dpi, sh = SystemParameters.PrimaryScreenHeight * dpi;
+            double size = cfg.iconSize * dpi;
+            try
+            {
+                foreach (var e in AllEntries)
+                {
+                    if (!e.wins.Any(w => w.h == h) || e.img == null || !e.img.IsVisible) continue;
+                    var p = e.img.PointToScreen(new Point(0, 0));
+                    double s2 = e.img.ActualWidth * dpi;
+                    double y = Math.Min(p.Y, sh - s2 - 4 * dpi);
+                    return new Rect(p.X, y, s2, s2);
+                }
+            }
+            catch { }
+            return new Rect(sw / 2 - size / 2, sh - size - 4 * dpi, size, size);
+        }
 
         public void SetStageManager(bool on) { SetStageManager(on, 0); }
 
@@ -1327,6 +1434,23 @@ namespace Frost
                     if (stage != null) Log("Sahne: " + stage.Debug());
                     break;
                 case 22: if (stage != null) { Log("Sahne: " + stage.Debug()); stage.TestBring(0); } break;
+                case 23: case 24:   // test: test-query.txt'deki pencereyle küçültme animasyonu (pencere küçülmez)
+                    try { var gh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); if (minimizeFx != null) minimizeFx.Test(gh, which == 24); Log("Simge yeri: " + IconRectFor(gh)); } catch (Exception ex) { Log("Animasyon testi: " + ex); }
+                    break;
+                case 25: ApplyDim(true); break;
+                case 26: ApplyDim(false); break;
+                case 28:   // test: Dock simgelerini bir şeride çizip kaydet
+                    try
+                    {
+                        var dv = new DrawingVisual(); int n = 0;
+                        using (var dc = dv.RenderOpen()) { dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x30)), null, new Rect(0, 0, 80 * pinned.Count + 20, 100)); foreach (var e in pinned) dc.DrawImage(e.img.Source, new Rect(10 + 80 * n++, 14, 72, 72)); }
+                        var rtb = new RenderTargetBitmap(80 * pinned.Count + 20, 100, 96, 96, PixelFormats.Pbgra32); rtb.Render(dv);
+                        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+                        using (var fs = File.Create(System.IO.Path.Combine(Dir, "icons-test.png"))) enc.Save(fs);
+                    }
+                    catch (Exception ex) { Log("Simge testi: " + ex.Message); }
+                    break;
+                case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false)); break;
                 case 17: if (screensaver != null) screensaver.TestShow(); break;
                 case 18: if (screensaver != null) screensaver.Close(); break;
                 case 19: if (battery != null) { battery.Check(19, false); } break;
@@ -1879,7 +2003,12 @@ namespace Frost
                 {
                     foreach (var w in e.wins) N.ShowWindow(w.h, 6);   // SW_MINIMIZE: uygulamayı gizle
                 }
-                else Activate(e.wins[0].h);
+                else
+                {
+                    var wh = e.wins[0].h;
+                    if (N.IsIconic(wh) && minimizeFx != null && minimizeFx.Restore(wh, () => Activate(wh))) return;   // simgeden büyüyerek açılır
+                    Activate(wh);
+                }
             }
             catch (Exception ex) { Log("Tıklama hatası: " + ex.Message); }
         }
@@ -2180,7 +2309,7 @@ namespace Frost
         const int SpotlightHotkeyId = 32, MissionHotkeyId = 33, ClipHotkeyId = 34, ShotHotkeyId = 35;   // 35, 36, 37: ekran görüntüsü 3/4/5
         public static readonly Dictionary<string, int> PanelArgs = new Dictionary<string, int>
         { { "--calendar", 7 }, { "--spotlight", 1 }, { "--control-center", 2 }, { "--mission-control", 3 }, { "--clipboard", 4 }, { "--screenshot", 5 } };
-        const int StacksHotkeyId = 30, TopmostHotkeyId = 38, StageHotkeyId = 39;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
+        const int StacksHotkeyId = 30, TopmostHotkeyId = 38, StageHotkeyId = 39, DimHotkeyId = 40;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
         string lastLayoutKey; DateTime lastLayoutAt; int layoutCycle;
 
         void InstallLayoutHotkeys()
@@ -2201,6 +2330,7 @@ namespace Frost
             if (cfg.clipboardHistory && !N.RegisterHotKey(hwnd, ClipHotkeyId, 0x4000 | 0x2 | 0x1, 0x56)) Log("Ctrl+Alt+V başka bir program tarafından kullanılıyor");
             if (cfg.topmostHotkey && !N.RegisterHotKey(hwnd, TopmostHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x54)) Log("Ctrl+Alt+Shift+T başka bir program tarafından kullanılıyor");
             if (cfg.stageHotkey && !N.RegisterHotKey(hwnd, StageHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x53)) Log("Ctrl+Alt+Shift+S başka bir program tarafından kullanılıyor");
+            if (cfg.focusDimHotkey && !N.RegisterHotKey(hwnd, DimHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x46)) Log("Ctrl+Alt+Shift+F başka bir program tarafından kullanılıyor");
             if (cfg.screenshotHotkeys)
                 for (int i = 0; i < 3; i++)
                     if (!N.RegisterHotKey(hwnd, ShotHotkeyId + i, 0x4000 | 0x2 | 0x1 | 0x4, (uint)(0x33 + i))) Log("Ctrl+Alt+Shift+" + (3 + i) + " kullanılıyor");
@@ -2217,13 +2347,14 @@ namespace Frost
             for (int i = 0; i < LayoutKeys.Length; i++) N.UnregisterHotKey(hwnd, 10 + i);
             N.UnregisterHotKey(hwnd, StacksHotkeyId);
             N.UnregisterHotKey(hwnd, WidgetsHotkeyId);
-            foreach (int id in new[] { SpotlightHotkeyId, MissionHotkeyId, ClipHotkeyId, ShotHotkeyId, ShotHotkeyId + 1, ShotHotkeyId + 2, TopmostHotkeyId, StageHotkeyId }) N.UnregisterHotKey(hwnd, id);
+            foreach (int id in new[] { SpotlightHotkeyId, MissionHotkeyId, ClipHotkeyId, ShotHotkeyId, ShotHotkeyId + 1, ShotHotkeyId + 2, TopmostHotkeyId, StageHotkeyId, DimHotkeyId }) N.UnregisterHotKey(hwnd, id);
         }
 
         public void SetSpotlight(bool on, string key) { cfg.spotlight = on; if (key != null) cfg.spotlightHotkey = key; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetMissionHotkey(bool on) { cfg.missionHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetScreenshotHotkeys(bool on) { cfg.screenshotHotkeys = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetTopmostHotkey(bool on) { cfg.topmostHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
+        public void SetDimHotkey(bool on) { cfg.focusDimHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetStageHotkey(bool on) { cfg.stageHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetStacksHotkey(bool on) { cfg.stacksHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
 
