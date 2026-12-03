@@ -972,6 +972,7 @@ namespace Frost
             hwnd = new WindowInteropHelper(this).Handle;
             int ex = N.GetWindowLong(hwnd, -20);
             N.SetWindowLong(hwnd, -20, ex | 0x80 | 0x08000000);   // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            MB.ExcludeFromPeek(hwnd);   // sağ alt köşe önizlemesinde Dock görünür kalsın
             var src = HwndSource.FromHwnd(hwnd);
             src.AddHook(WndProc);
             if (src.CompositionTarget != null) dpi = src.CompositionTarget.TransformToDevice.M11;
@@ -1516,6 +1517,8 @@ namespace Frost
                     break;
                 case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false) + ", menü çubuğu koyu: " + Accent.TopDark); break;
                 case 34: OpenSettings("appearance"); break;
+                case 40: if (corner != null) corner.TestPeek(true); break;
+                case 41: if (corner != null) corner.TestPeek(false); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
                     try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
                     break;

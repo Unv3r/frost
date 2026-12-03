@@ -142,6 +142,8 @@ namespace Frost
             }
         }
 
+        public void TestPeek(bool on) { Peek(on); }
+
         void Peek(bool on)
         {
             peeking = on;

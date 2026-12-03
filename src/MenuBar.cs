@@ -53,6 +53,13 @@ namespace Frost
             DwmSetWindowAttribute(hwnd, 20, ref darkMode, 4);   // DWMWA_USE_IMMERSIVE_DARK_MODE
         }
 
+        // Sağ alt köşe masaüstü önizlemesinde (Aero Peek) pencere saydamlaşmasın
+        public static void ExcludeFromPeek(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            int on = 1; DwmSetWindowAttribute(hwnd, 12, ref on, 4);   // DWMWA_EXCLUDED_FROM_PEEK
+        }
+
         public static void DisableAccent(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero) return;
@@ -106,6 +113,7 @@ namespace Frost
                 if (src.CompositionTarget != null) dpi = src.CompositionTarget.TransformToDevice.M11;
                 MB.PrepareGlass(src, false);
                 int round = 2; MB.DwmSetWindowAttribute(hwnd, 33, ref round, 4);   // DWMWCP_ROUND: Windows 11 yumuşak köşe yuvarlatması
+                MB.ExcludeFromPeek(hwnd);
                 src.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
                 {
                     if (msg == 0x21) { handled = true; return (IntPtr)3; }      // WM_MOUSEACTIVATE -> MA_NOACTIVATE
@@ -570,6 +578,7 @@ namespace Frost
         // ---------------------------------------------------------- üst kenarda alan ayırma (AppBar)
         void OnSourceInit(object sender, EventArgs e)
         {
+            MB.ExcludeFromPeek(new WindowInteropHelper(this).Handle);   // önizlemede menü çubuğu kalsın
             hwnd = new WindowInteropHelper(this).Handle;
             int ex = N.GetWindowLong(hwnd, -20);
             N.SetWindowLong(hwnd, -20, ex | 0x80 | 0x08000000);   // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE

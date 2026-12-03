@@ -63,6 +63,7 @@ namespace Frost
                 IntPtr h = new WindowInteropHelper(w).Handle;
                 N.SetWindowLong(h, -20, N.GetWindowLong(h, -20) | 0x80 | 0x20 | 0x08000000);   // araç penceresi, tıklama geçirir, odak almaz
                 SetWindowDisplayAffinity(h, 0x11);   // WDA_EXCLUDEFROMCAPTURE: ekran görüntülerinde görünmez
+                int on = 1; MB.DwmSetWindowAttribute(h, 12, ref on, 4);   // masaüstü önizlemesinde de köşeler kalsın
             };
             return w;
         }

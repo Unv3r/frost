@@ -88,6 +88,8 @@ namespace Frost
             {
                 hwnd = new WindowInteropHelper(this).Handle;
                 N.SetWindowLong(hwnd, -20, N.GetWindowLong(hwnd, -20) | 0x80 | 0x08000000);   // araç penceresi, odak almaz
+                int on = 1;
+                MB.DwmSetWindowAttribute(hwnd, 12, ref on, 4);   // DWMWA_EXCLUDED_FROM_PEEK: köşe önizlemesinde yığınlar da görünsün
                 HwndSource.FromHwnd(hwnd).AddHook(WndProc);
             };
             Loaded += (s, e) => SendToBottom();
