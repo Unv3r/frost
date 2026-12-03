@@ -29,7 +29,7 @@ public static void Restore(int state) {
 '@
 $state = -1
 try { $state = [int](Get-Content "$dir\dock.json" -Raw | ConvertFrom-Json).savedTaskbarState } catch { }
-$reg = @("$dir\backup\taskbar.reg", "$env:LOCALAPPDATA\MacTema\yedek\gorev-cubugu.reg") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$reg = @("$dir\backup\original\taskbar.reg", "$dir\backup\taskbar.reg") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($state -lt 0 -and $reg) {
     $line = Select-String -Path $reg -Pattern '"Settings"=hex:(.*)' -Encoding Unicode
     if ($line) {
