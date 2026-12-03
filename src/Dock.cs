@@ -1507,6 +1507,7 @@ namespace Frost
                     break;
                 case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false) + ", menü çubuğu koyu: " + Accent.TopDark); break;
                 case 34: OpenSettings("appearance"); break;
+                case 36: if (settings != null) { settings.TestCloseClick(); Log("Ayarlar kapandı: " + (settings == null)); } break;
                 case 35: if (widgets != null) widgets.RenderTest(System.IO.Path.Combine(Dir, "widgets-test.png")); break;
                 case 29:   // test: karşılamayı test-query.txt'deki dikdörtgende (x,y,w,h) önizle
                     try { var q = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Split(','); ShowGreeting(new Rect(double.Parse(q[0]), double.Parse(q[1]), double.Parse(q[2]), double.Parse(q[3]))); } catch (Exception ex) { Log("Karşılama testi: " + ex.Message); }

@@ -149,9 +149,20 @@ namespace Frost
             ShowPage(page);
         }
 
+        StackPanel lights;
+
+        // Test: kapatma düğmesine uygulama içinden basılıp bırakılır (gerçek fare kullanılmaz)
+        public void TestCloseClick()
+        {
+            var dot = (Border)lights.Children[0];
+            dot.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+            dot.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+        }
+
         FrameworkElement TrafficLights()
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 20, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            lights = sp;
             string[] cols = { "#FFFF5F57", "#FFFEBC2E", "#FF28C840" };
             string[] glyphs = { "", "", "" };
             for (int i = 0; i < 3; i++)
@@ -161,6 +172,9 @@ namespace Frost
                 var g = new TextBlock { Text = glyphs[i], FontFamily = IconFont, FontSize = 7, Foreground = B("#99000000"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden };
                 dot.Child = g;
                 sp.Children.Add(dot);
+                dot.Cursor = Cursors.Hand;
+                // basış kenar çubuğuna ulaşırsa pencere sürüklenmeye başlar ve bırakma düğmeye hiç gelmez
+                dot.MouseLeftButtonDown += (s, e) => e.Handled = true;
                 dot.MouseLeftButtonUp += (s, e) =>
                 {
                     e.Handled = true;
