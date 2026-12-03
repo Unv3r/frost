@@ -174,7 +174,9 @@ namespace Frost
         StackPanel left, right;
         TextBlock focusGlyph, focusText; Border focusItem;
         TextBlock appText, clockText, langText, volGlyph, netGlyph, batGlyph, batText;
-        Border langItem, batItem;
+        Border langItem, batItem, statsItem;
+        TextBlock statsText;
+        readonly SysStats stats = new SysStats();
         Brush fgBrush, hoverBg, activeBg;
         DispatcherTimer clockTimer, edgeTimer;
         WinInfo activeApp; IntPtr activeHwnd;
@@ -286,6 +288,11 @@ namespace Frost
             left.Children.Add(Item(appText, AppMenu, null));
             left.Children.Add(Item(Text(L.T("Pencere"), false), WindowMenu, null));
 
+            statsText = Text("", false); statsText.FontSize = 12;
+            statsItem = Item(statsText, b => { try { System.Diagnostics.Process.Start("taskmgr.exe"); } catch { } }, null);       // sistem göstergeleri: tık Görev Yöneticisi
+            statsItem.Visibility = Visibility.Collapsed;
+            right.Children.Add(statsItem);
+
             right.Children.Add(Item(Glyph("", 15), b => dock.RevealTaskbar(), null));                       // sistem tepsisi
             langText = Text("TR", false); langText.FontSize = 12.5; langText.FontWeight = FontWeights.SemiBold;
             langItem = Item(langText, b => DockWindow.SendCombo(0x5B, 0x20), null);                               // Win+Space
@@ -322,6 +329,7 @@ namespace Frost
             if (batText != null) batText.Visibility = dock.Config.batteryPercent ? Visibility.Visible : Visibility.Collapsed;
             if (tick % 2 == 0) UpdateVolume();
             if (tick % 5 == 0) { UpdateNetwork(); UpdateBattery(); }
+            if (tick % 2 == 0) UpdateStats();
             UpdateLang();
             UpdateFocus();
             tick++;
@@ -399,6 +407,20 @@ namespace Frost
                 netGlyph.Opacity = (wifi || other) ? 1 : 0.35;
             }
             catch { }
+        }
+
+        void UpdateStats()
+        {
+            if (statsItem == null) return;
+            var c = dock.Config;
+            if (!c.menuCpu && !c.menuRam && !c.menuNet) { statsItem.Visibility = Visibility.Collapsed; return; }
+            stats.Sample(c.menuNet);
+            var parts = new List<string>();
+            if (c.menuCpu && stats.Cpu >= 0) parts.Add("CPU " + SysStats.Pct(stats.Cpu));
+            if (c.menuRam && stats.Ram >= 0) parts.Add(L.T("Bellek", "RAM") + " " + SysStats.Pct(stats.Ram));
+            if (c.menuNet && stats.Down >= 0) parts.Add("↓ " + SysStats.Speed(stats.Down) + "  ↑ " + SysStats.Speed(stats.Up));
+            statsText.Text = string.Join("    ", parts);
+            statsItem.Visibility = parts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void UpdateBattery()
@@ -734,6 +756,9 @@ namespace Frost
             cm.Items.Add(KeyMi(L.T("Sol Üçte Bir"), "Ctrl+Alt+D", () => Place(h, wa => Part(wa, 0, 3))));
             cm.Items.Add(KeyMi(L.T("Orta Üçte Bir"), "Ctrl+Alt+F", () => Place(h, wa => Part(wa, 1, 3))));
             cm.Items.Add(KeyMi(L.T("Sağ Üçte Bir"), "Ctrl+Alt+G", () => Place(h, wa => Part(wa, 2, 3))));
+            cm.Items.Add(Sep());
+            cm.Items.Add(KeyMi((AlwaysOnTop.IsOn(h) ? "✓  " : "") + L.T("Her Zaman Üstte", "Always on Top"), "Ctrl+Alt+Shift+T", () => dock.ToggleTopmost(h)));
+            cm.Items.Add(KeyMi((dock.StageOn ? "✓  " : "") + L.T("Sahne Yöneticisi", "Stage Manager"), "Ctrl+Alt+Shift+S", () => dock.ToggleStageManager()));
             var wins = AppWindows(activeApp);
             if (wins.Count > 0)
             {

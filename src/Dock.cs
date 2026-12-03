@@ -90,6 +90,18 @@ namespace Frost
         public bool stacksEdgeReveal { get; set; }
         public bool spotlight { get; set; }
         public bool quickLook { get; set; }           // Gezginde Boşluk: Hızlı Bakış
+        public bool batteryAlerts { get; set; }       // pil %20 / %10 ve doldu bildirimi
+        public int screensaverMinutes { get; set; }   // 0: kapalı
+        public bool screensaverLock { get; set; }     // ekran koruyucudan çıkınca kilitle
+        public bool stageManager { get; set; }
+        public bool stageHotkey { get; set; }         // Ctrl+Alt+Shift+S
+        public bool topmostHotkey { get; set; }       // Ctrl+Alt+Shift+T: her zaman üstte
+        public List<DesktopRule> desktopRules { get; set; }
+        public bool desktopRulesFollow { get; set; }  // pencereyle birlikte o masaüstüne geç
+        public bool dockBadges { get; set; }          // bildirim rozetleri, indirme çubuğu, takvim tarihi
+        public bool menuCpu { get; set; }
+        public bool menuRam { get; set; }
+        public bool menuNet { get; set; }
         public bool calendarPanel { get; set; }       // saate tıklayınca takvim paneli
         public bool appVolumes { get; set; }          // Kontrol Merkezi'nde uygulama başına ses
         public bool spotlightBookmarks { get; set; }
@@ -140,6 +152,8 @@ namespace Frost
             stacksGroup = "kind";
             stacksEdgeReveal = true;
             quickLook = calendarPanel = appVolumes = spotlightBookmarks = true;
+            batteryAlerts = stageHotkey = topmostHotkey = desktopRulesFollow = dockBadges = true;
+            desktopRules = new List<DesktopRule>();
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
@@ -956,6 +970,12 @@ namespace Frost
             try { focus = new FocusTimer(this); } catch (Exception fEx) { Log("Odak zamanlayıcısı: " + fEx.Message); }
             if (cfg.clipboardHistory) { try { clip = new ClipboardHistory(this); } catch (Exception cEx) { Log("Pano geçmişi: " + cEx.Message); } }
             try { wallpaper = new DynamicWallpaper(this); wallpaper.Apply(false); } catch (Exception wEx) { Log("Dinamik duvar kâğıdı: " + wEx.Message); }
+            try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
+            try { battery = new BatteryWatch(this); } catch (Exception bEx) { Log("Pil uyarıları: " + bEx.Message); }
+            try { screensaver = new Screensaver(this); } catch (Exception sEx) { Log("Ekran koruyucu: " + sEx.Message); }
+            try { assigner = new DesktopAssigner(this); } catch (Exception aEx) { Log("Masaüstü kuralları: " + aEx.Message); }
+            try { badges = new DockBadges(this); } catch (Exception dEx) { Log("Dock rozetleri: " + dEx.Message); }
+            if (cfg.stageManager) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetStageManager(true)));
             InstallLayoutHotkeys();
             if (StartupAction == "--settings") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(OpenSettings));
             else if (StartupAction == "--launchpad") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ToggleLaunchpad));
@@ -977,6 +997,8 @@ namespace Frost
             if (msg == 0x312 && w.ToInt64() == SpotlightHotkeyId) { ToggleSpotlight(); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == MissionHotkeyId) { ToggleMissionControl(); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == ClipHotkeyId) { ShowClipboard(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == TopmostHotkeyId) { ToggleTopmost(IntPtr.Zero); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == StageHotkeyId) { ToggleStageManager(); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() >= ShotHotkeyId && w.ToInt64() <= ShotHotkeyId + 2) { StartScreenshot(new[] { "full", "region", "menu" }[w.ToInt32() - ShotHotkeyId]); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == StacksHotkeyId) { if (stacks != null) stacks.ToggleFront(); handled = true; return IntPtr.Zero; }
             if (msg == abMsg && w.ToInt64() == 1) SetAppBarPos();   // ABN_POSCHANGED
@@ -1072,6 +1094,11 @@ namespace Frost
             try { if (wallpaper != null) wallpaper.Shutdown(); } catch { }
             try { if (widgets != null) widgets.Shutdown(); } catch { }  // notlar kaydedilir
             try { if (stacks != null) stacks.Shutdown(); } catch { }  // masaüstü simgeleri geri açılır
+            try { if (stage != null) { stage.Disable(); stage.Close(); } } catch { }   // kenardaki pencereler geri açılır
+            try { if (screensaver != null) screensaver.Stop(); } catch { }
+            try { if (battery != null) battery.Stop(); } catch { }
+            try { if (assigner != null) assigner.Stop(); } catch { }
+            try { if (badges != null) badges.Stop(); } catch { }
         }
 
         void OnDisplayChanged(object s, EventArgs e)
@@ -1114,6 +1141,51 @@ namespace Frost
         SpotlightWindow spotlight;
         FolderStackWindow folderStack;
         QuickLookWindow quickLook;
+        BatteryWatch battery;
+        Screensaver screensaver;
+        DesktopAssigner assigner;
+        DockBadges badges;
+        StageManager stage;
+
+        public IEnumerable<DockEntry> AllEntries
+        {
+            get { foreach (var e in pinned) yield return e; foreach (var e in extras) yield return e; if (trash != null) yield return trash; }
+        }
+
+        public bool StageOn { get { return stage != null && stage.On; } }
+
+        public void SetStageManager(bool on) { SetStageManager(on, 0); }
+
+        void SetStageManager(bool on, uint onlyPid)
+        {
+            if (onlyPid == 0) { cfg.stageManager = on; SaveConfig(); }
+            try
+            {
+                if (on) { if (stage == null) stage = new StageManager(this); stage.Enable(onlyPid); }
+                else if (stage != null) stage.Disable();
+            }
+            catch (Exception ex) { Log("Sahne Yöneticisi: " + ex); }
+        }
+
+        public void ToggleStageManager()
+        {
+            bool on = !StageOn;
+            SetStageManager(on);
+            FrostToast.Show(this, "\uE737", L.T("Sahne Yöneticisi", "Stage Manager"), on ? L.T("Açık: öndeki pencere sahnede, diğerleri solda.", "On: the front window takes the stage, the rest wait on the left.") : L.T("Kapalı: tüm pencereler geri açıldı.", "Off: all windows are back."), null, 3, false);
+        }
+
+        public void ToggleTopmost(IntPtr h)
+        {
+            if (h == IntPtr.Zero) h = N.GetForegroundWindow();
+            if (IsShellOrSelf(h)) { var top = WinScan.Scan(selfPid).FirstOrDefault(x => !N.IsIconic(x.h)); if (top != null) h = top.h; }   // Spotlight'tan çağrıldıysa en üstteki pencere
+            if (IsShellOrSelf(h) || !N.IsWindowVisible(h)) return;
+            bool on = AlwaysOnTop.Toggle(h);
+            var sb = new StringBuilder(256); N.GetWindowText(h, sb, 256);
+            FrostToast.Show(this, on ? "\uE718" : "\uE77A", on ? L.T("Her zaman üstte", "Always on top") : L.T("Artık üstte değil", "No longer on top"), sb.ToString(), null, 2, false);
+        }
+
+        public void SaveNotes() { try { if (widgets != null) widgets.SaveNotes(); } catch { } }
+        public void ShowScreensaver() { if (screensaver != null) screensaver.ShowNow(); }
         CalendarPanel calendar;
         DateTime qlRefreshAt;
 
@@ -1249,6 +1321,30 @@ namespace Frost
                 case 7: ToggleCalendar(); break;
                 case 15:   // test: Hızlı Bakış'ı test-query.txt içindeki dosyayla aç
                     try { if (quickLook == null) quickLook = new QuickLookWindow(this); string qp = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")); if (quickLook.IsVisible && qp == "") quickLook.HideLook(); else quickLook.ShowPath(qp); } catch (Exception ex) { Log("Hızlı Bakış testi: " + ex); }
+                    break;
+                case 16:   // test: Sahne Yöneticisi yalnızca test-query.txt'deki süreç kimliğinin pencereleriyle; boşsa kapat
+                    try { string tp = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); if (tp == "") SetStageManager(false, 0); else SetStageManager(true, uint.Parse(tp)); } catch (Exception ex) { Log("Sahne testi: " + ex); }
+                    if (stage != null) Log("Sahne: " + stage.Debug());
+                    break;
+                case 22: if (stage != null) { Log("Sahne: " + stage.Debug()); stage.TestBring(0); } break;
+                case 17: if (screensaver != null) screensaver.TestShow(); break;
+                case 18: if (screensaver != null) screensaver.Close(); break;
+                case 19: if (battery != null) { battery.Check(19, false); } break;
+                case 20:   // test: hatırlatıcı sorgusunu çözüp kur
+                    try { string rq = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")); string rest; DateTime when; string text; if (Reminders.IsReminderQuery(rq, out rest) && Reminders.Parse(rest, out when, out text)) { Log("Hatırlatıcı: " + when.ToString("s") + " " + text); Reminders.Add(when, text); } else Log("Hatırlatıcı çözülemedi: " + rq); } catch (Exception ex) { Log("Hatırlatıcı testi: " + ex); }
+                    break;
+                case 21:   // test: test-query.txt'deki pencereyi 2. masaüstüne taşı, kimliğini yaz, sonra masaüstünü kaldır
+                    try
+                    {
+                        var th = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()));
+                        int before = DesktopMover.Count; Guid g0 = DesktopMover.WindowDesktop(th);
+                        bool ok = DesktopMover.Move(th, 1, false);
+                        Guid g1 = DesktopMover.WindowDesktop(th);
+                        Log("Masaüstü testi: önce " + before + " masaüstü, taşındı=" + ok + ", " + g0 + " -> " + g1 + ", şimdi " + DesktopMover.Count + ", şu anki " + DesktopMover.CurrentIndex());
+                        if (before == 1) DesktopMover.RemoveAt(1);
+                        Log("Masaüstü testi bitti: " + DesktopMover.Count + " masaüstü");
+                    }
+                    catch (Exception ex) { Log("Masaüstü testi: " + ex); }
                     break;
                 case 12: if (ShotOverlay.Current != null) ShotOverlay.Current.Close(); break;   // test: ekran görüntüsü katmanını kapat
                 case 13: OpenSettings("tools"); break;
@@ -2084,7 +2180,7 @@ namespace Frost
         const int SpotlightHotkeyId = 32, MissionHotkeyId = 33, ClipHotkeyId = 34, ShotHotkeyId = 35;   // 35, 36, 37: ekran görüntüsü 3/4/5
         public static readonly Dictionary<string, int> PanelArgs = new Dictionary<string, int>
         { { "--calendar", 7 }, { "--spotlight", 1 }, { "--control-center", 2 }, { "--mission-control", 3 }, { "--clipboard", 4 }, { "--screenshot", 5 } };
-        const int StacksHotkeyId = 30;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
+        const int StacksHotkeyId = 30, TopmostHotkeyId = 38, StageHotkeyId = 39;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
         string lastLayoutKey; DateTime lastLayoutAt; int layoutCycle;
 
         void InstallLayoutHotkeys()
@@ -2103,6 +2199,8 @@ namespace Frost
             }
             if (cfg.missionHotkey && !N.RegisterHotKey(hwnd, MissionHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x26)) Log("Ctrl+Alt+Shift+Up başka bir program tarafından kullanılıyor");
             if (cfg.clipboardHistory && !N.RegisterHotKey(hwnd, ClipHotkeyId, 0x4000 | 0x2 | 0x1, 0x56)) Log("Ctrl+Alt+V başka bir program tarafından kullanılıyor");
+            if (cfg.topmostHotkey && !N.RegisterHotKey(hwnd, TopmostHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x54)) Log("Ctrl+Alt+Shift+T başka bir program tarafından kullanılıyor");
+            if (cfg.stageHotkey && !N.RegisterHotKey(hwnd, StageHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x53)) Log("Ctrl+Alt+Shift+S başka bir program tarafından kullanılıyor");
             if (cfg.screenshotHotkeys)
                 for (int i = 0; i < 3; i++)
                     if (!N.RegisterHotKey(hwnd, ShotHotkeyId + i, 0x4000 | 0x2 | 0x1 | 0x4, (uint)(0x33 + i))) Log("Ctrl+Alt+Shift+" + (3 + i) + " kullanılıyor");
@@ -2119,12 +2217,14 @@ namespace Frost
             for (int i = 0; i < LayoutKeys.Length; i++) N.UnregisterHotKey(hwnd, 10 + i);
             N.UnregisterHotKey(hwnd, StacksHotkeyId);
             N.UnregisterHotKey(hwnd, WidgetsHotkeyId);
-            foreach (int id in new[] { SpotlightHotkeyId, MissionHotkeyId, ClipHotkeyId, ShotHotkeyId, ShotHotkeyId + 1, ShotHotkeyId + 2 }) N.UnregisterHotKey(hwnd, id);
+            foreach (int id in new[] { SpotlightHotkeyId, MissionHotkeyId, ClipHotkeyId, ShotHotkeyId, ShotHotkeyId + 1, ShotHotkeyId + 2, TopmostHotkeyId, StageHotkeyId }) N.UnregisterHotKey(hwnd, id);
         }
 
         public void SetSpotlight(bool on, string key) { cfg.spotlight = on; if (key != null) cfg.spotlightHotkey = key; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetMissionHotkey(bool on) { cfg.missionHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetScreenshotHotkeys(bool on) { cfg.screenshotHotkeys = on; SaveConfig(); InstallLayoutHotkeys(); }
+        public void SetTopmostHotkey(bool on) { cfg.topmostHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
+        public void SetStageHotkey(bool on) { cfg.stageHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetStacksHotkey(bool on) { cfg.stacksHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
 
         public void SetWindowHotkeys(bool on) { cfg.windowHotkeys = on; SaveConfig(); InstallLayoutHotkeys(); }
@@ -2580,6 +2680,7 @@ namespace Frost
                 }
                 // Dock çalışmıyordu: bu süreç Dock olarak başlar, hazır olunca istenen pencereyi açar
                 MigrateFromMacTema();
+                Backup.ApplyPending();
                 DockWindow.StartupAction = action;
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 DockWindow w = null;

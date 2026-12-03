@@ -1,0 +1,242 @@
+// Dock'ta canlı simgeler: Windows bildirim rozetleri (okunmamış sayısı), tarayıcıda süren indirmeler ve takvim simgesinde bugünün tarihi.
+// Rozetler Windows'un kendi bildirim veritabanından, Windows'la gelen winsqlite3.dll ile salt okunur açılarak okunur.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace Frost
+{
+    public static class NotificationBadges
+    {
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_open_v2(byte[] f, out IntPtr db, int flags, IntPtr vfs);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int n, out IntPtr st, IntPtr tail);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_step(IntPtr st);
+        [DllImport("winsqlite3.dll")] static extern IntPtr sqlite3_column_text16(IntPtr st, int i);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_finalize(IntPtr st);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_close(IntPtr db);
+
+        static byte[] U(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
+        static bool failedOnce;
+
+        // AUMID (küçük harf) → rozet değeri ("3", "99+" ya da "•")
+        public static Dictionary<string, string> Read()
+        {
+            var r = new Dictionary<string, string>();
+            string f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Notifications\wpndatabase.db");
+            if (!File.Exists(f)) return r;
+            IntPtr db = IntPtr.Zero, st = IntPtr.Zero;
+            try
+            {
+                if (sqlite3_open_v2(U("file:" + f.Replace('\\', '/') + "?mode=ro"), out db, 0x01 | 0x40, IntPtr.Zero) != 0) return r;   // READONLY | URI
+                if (sqlite3_prepare_v2(db, U("select h.PrimaryId, cast(n.Payload as text) from Notification n join NotificationHandler h on h.RecordId = n.HandlerId where n.Type = 'badge'"), -1, out st, IntPtr.Zero) != 0) return r;
+                while (sqlite3_step(st) == 100)
+                {
+                    string id = Marshal.PtrToStringUni(sqlite3_column_text16(st, 0));
+                    string payload = Marshal.PtrToStringUni(sqlite3_column_text16(st, 1));
+                    if (id == null || payload == null) continue;
+                    var m = Regex.Match(payload, "value\\s*=\\s*\"([^\"]*)\"");
+                    if (!m.Success) continue;
+                    string v = m.Groups[1].Value;
+                    int n;
+                    if (int.TryParse(v, out n)) { if (n <= 0) continue; v = n > 99 ? "99+" : n.ToString(); }
+                    else if (v == "none" || v.Length == 0) continue;
+                    else v = "•";   // simge rozetleri (yeni mesaj, dikkat…) nokta olarak gösterilir
+                    r[id.ToLowerInvariant()] = v;
+                }
+            }
+            catch (Exception ex) { if (!failedOnce) { failedOnce = true; DockWindow.Log("Bildirim rozetleri okunamadı: " + ex.Message); } }
+            finally { if (st != IntPtr.Zero) sqlite3_finalize(st); if (db != IntPtr.Zero) sqlite3_close(db); }
+            return r;
+        }
+    }
+
+    public static class ActiveDownloads
+    {
+        public static string Folder
+        {
+            get
+            {
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"))
+                    {
+                        var v = k == null ? null : k.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") as string;
+                        if (!string.IsNullOrEmpty(v)) return Environment.ExpandEnvironmentVariables(v);
+                    }
+                }
+                catch { }
+                return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            }
+        }
+
+        // Chromium tabanlı tarayıcılar (.crdownload) ve Firefox (.part) için süren indirme sayısı
+        public static void Count(out int chromium, out int firefox)
+        {
+            chromium = firefox = 0;
+            try
+            {
+                var cut = DateTime.Now.AddMinutes(-3);
+                foreach (var f in new DirectoryInfo(Folder).EnumerateFiles())
+                {
+                    string ext = f.Extension.ToLowerInvariant();
+                    if (ext != ".crdownload" && ext != ".part") continue;
+                    if (f.LastWriteTime < cut) continue;   // duraklatılmış ya da yarım kalmış
+                    if (ext == ".crdownload") chromium++; else firefox++;
+                }
+            }
+            catch { }
+        }
+    }
+
+    public static class CalendarIcon
+    {
+        static ImageSource cache; static DateTime cacheDay;
+
+        public static ImageSource Today()
+        {
+            if (cache != null && cacheDay == DateTime.Today) return cache;
+            var ci = L.En ? CultureInfo.GetCultureInfo("en-US") : CultureInfo.GetCultureInfo("tr-TR");
+            var g = new DrawingGroup();
+            g.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 100, 100))));
+            g.Children.Add(new GeometryDrawing(Brushes.White, new Pen(new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)), 1), new RectangleGeometry(new Rect(8, 8, 84, 84), 20, 20)));
+            var tf = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+            var tl = new Typeface(new FontFamily("Segoe UI Variable Display Light, Segoe UI Light, Segoe UI"), FontStyles.Normal, FontWeights.Light, FontStretches.Normal);
+            var red = new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30));
+            var day = new FormattedText(DateTime.Now.ToString("ddd", ci).ToUpper(ci), ci, FlowDirection.LeftToRight, tf, 15, red);
+            g.Children.Add(new GeometryDrawing(red, null, day.BuildGeometry(new Point(50 - day.Width / 2, 15))));
+            var num = new FormattedText(DateTime.Now.Day.ToString(), ci, FlowDirection.LeftToRight, tl, 50, Brushes.Black);
+            g.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0x1D, 0x1D, 0x1F)), null, num.BuildGeometry(new Point(50 - num.Width / 2, 30))));
+            var di = new DrawingImage(g); di.Freeze();
+            cacheDay = DateTime.Today;
+            return cache = di;
+        }
+
+        static readonly string[] Names = { "takvim", "calendar", "outlook (new)", "yeni outlook" };
+
+        public static bool IsCalendar(DockItemConfig c)
+        {
+            if (c == null) return false;
+            string a = (c.aumid ?? "").ToLowerInvariant(), n = (c.name ?? "").ToLowerInvariant(), l = (c.launch ?? "").ToLowerInvariant();
+            return a.Contains("windowslive.calendar") || a.Contains("outlookcal") || l.StartsWith("outlookcal:") || n == "takvim" || n == "calendar";
+        }
+    }
+
+    // Dock simgelerinin üstündeki rozet ve indirme çubuğu
+    public class DockBadges
+    {
+        readonly DockWindow dock;
+        readonly DispatcherTimer timer;
+        volatile bool busy;
+
+        public DockBadges(DockWindow d)
+        {
+            dock = d;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            timer.Tick += (s, e) => Refresh();
+            timer.Start();
+            Refresh();
+        }
+
+        public void Stop() { timer.Stop(); foreach (var e in dock.AllEntries) Apply(e, null, false); }
+
+        void Refresh()
+        {
+            if (busy) return;
+            busy = true;
+            bool badges = dock.Config.dockBadges;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Dictionary<string, string> map = null; int cr = 0, ff = 0;
+                try { if (badges) { map = NotificationBadges.Read(); ActiveDownloads.Count(out cr, out ff); } }
+                catch { }
+                dock.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    busy = false;
+                    try { Show(map, cr, ff); } catch (Exception ex) { DockWindow.Log("Dock rozetleri: " + ex.Message); }
+                }));
+            });
+        }
+
+        static readonly string[] Chromium = { "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe", "launcher.exe" };
+
+        void Show(Dictionary<string, string> map, int chromium, int firefox)
+        {
+            bool chromiumShown = false;
+            foreach (var e in dock.AllEntries)
+            {
+                string badge = null; bool dl = false;
+                if (map != null)
+                {
+                    string aumid = e.cfg.aumid;
+                    if (aumid == null && e.runKey != null && e.runKey.StartsWith("aumid:")) aumid = e.runKey.Substring(6);
+                    if (aumid != null) map.TryGetValue(aumid.ToLowerInvariant(), out badge);
+                    string exe = System.IO.Path.GetFileName(e.cfg.exe ?? (e.runKey != null && e.runKey.StartsWith("exe:") ? e.runKey.Substring(4) : "") ?? "").ToLowerInvariant();
+                    if (firefox > 0 && exe == "firefox.exe") { dl = true; if (badge == null && firefox > 1) badge = firefox.ToString(); }
+                    // .crdownload hangi Chromium tarayıcısına ait bilinmez: çalışan ilk Chromium tarayıcısında gösterilir
+                    if (chromium > 0 && !chromiumShown && Chromium.Contains(exe) && e.wins.Count > 0) { dl = true; chromiumShown = true; if (badge == null && chromium > 1) badge = chromium.ToString(); }
+                }
+                Apply(e, badge, dl);
+                if (CalendarIcon.IsCalendar(e.cfg) && dock.Config.dockBadges) e.img.Source = CalendarIcon.Today();
+            }
+        }
+
+        static void Apply(DockEntry e, string badge, bool downloading)
+        {
+            Border b = null; Border bar = null;
+            foreach (var c in e.root.Children) { var x = c as Border; if (x != null && (x.Tag as string) == "badge") b = x; if (x != null && (x.Tag as string) == "dl") bar = x; }
+            if (badge != null)
+            {
+                if (b == null)
+                {
+                    b = new Border
+                    {
+                        Tag = "badge", Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30)), CornerRadius = new CornerRadius(10), MinWidth = 20, Height = 20,
+                        Padding = new Thickness(5, 0, 5, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -3, -5, 0),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0, 0, 0)), BorderThickness = new Thickness(0.5), IsHitTestVisible = false,
+                        Child = new TextBlock { Foreground = Brushes.White, FontSize = 11.5, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                    };
+                    Grid.SetRow(b, 0);
+                    e.root.Children.Add(b);
+                    b.RenderTransformOrigin = new Point(0.5, 0.5);
+                    var st = new ScaleTransform(0.3, 0.3); b.RenderTransform = st;
+                    var a = new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } };
+                    st.BeginAnimation(ScaleTransform.ScaleXProperty, a); st.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+                }
+                ((TextBlock)b.Child).Text = badge;
+                b.RenderTransform = b.RenderTransform ?? new ScaleTransform();
+            }
+            else if (b != null) e.root.Children.Remove(b);
+
+            if (downloading)
+            {
+                if (bar == null)
+                {
+                    var fill = new Rectangle { Width = 14, RadiusX = 2, RadiusY = 2, Fill = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF)), HorizontalAlignment = HorizontalAlignment.Left };
+                    var tt = new TranslateTransform(); fill.RenderTransform = tt;
+                    bar = new Border
+                    {
+                        Tag = "dl", Height = 5, CornerRadius = new CornerRadius(2.5), Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x30, 0x30, 0x34)), ClipToBounds = true,
+                        VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(e.size * 0.16, 0, e.size * 0.16, 3), IsHitTestVisible = false, Child = fill
+                    };
+                    Grid.SetRow(bar, 0);
+                    e.root.Children.Add(bar);
+                    double span = Math.Max(10, e.size * 0.68 - 14);
+                    tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, span, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+                }
+            }
+            else if (bar != null) e.root.Children.Remove(bar);
+        }
+    }
+}

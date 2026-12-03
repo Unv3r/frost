@@ -156,6 +156,7 @@ namespace Frost
                 if (emojiOnly) all.AddRange(SpotExtras.Emojis(q, 12));
                 if (!emojiOnly)
                 {
+                all.AddRange(Reminders.Results(q).Take(8));
                 all.AddRange(SpotExtras.Commands(dock, q).Take(3));
                 all.AddRange(Apps(q).Take(6));
                 all.AddRange(Settings(q).Take(4));

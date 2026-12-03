@@ -1,4 +1,4 @@
-// Frost masaüstü widget'ları: saat ve takvim, hava durumu, sistem durumu, medya kontrolü, notlar.
+﻿// Frost masaüstü widget'ları: saat ve takvim, hava durumu, sistem durumu, medya kontrolü, notlar.
 // Masaüstü katmanında durur; sağ alt köşe önizlemesinde net görünür; Ctrl+Alt+W ile pencerelerin önüne gelir.
 using System;
 using System.Collections.Generic;
@@ -735,7 +735,7 @@ namespace Frost
             return sp;
         }
 
-        void SaveNotes()
+        public void SaveNotes()
         {
             if (notesBox == null) return;
             try { File.WriteAllText(NotesPath, notesBox.Text); } catch (Exception ex) { DockWindow.Log("Notlar kaydedilemedi: " + ex.Message); }

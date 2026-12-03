@@ -33,6 +33,15 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Dock folders** | Clicking a folder in the Dock opens its newest items in a grid. |
 | **Hot corners** | Each corner can open Mission Control, Launchpad, Spotlight, Control Center, the desktop or notifications; bottom-left can also lock the screen. |
 | **Dynamic wallpaper** | Day and night wallpapers switched at sunrise and sunset, or a folder that cycles; optionally switches the Windows theme too. |
+| **Stage Manager** | `Ctrl+Alt+Shift+S` or the Window menu. The front window takes the stage; the others are minimized and wait on the left as cards with their last picture. Windows are never moved or resized, and turning it off brings them all back. |
+| **Always on top** | `Ctrl+Alt+Shift+T` or the Window menu keeps the front window above the others. |
+| **Apps on desktops** | Assign an app to a virtual desktop (1–4); its new windows open there and missing desktops are added. Uses Windows' own virtual desktop interface (Windows 11 24H2 or later). |
+| **Reminders** | Type `remind 3:30pm meeting`, `remind 10 min tea` or `hatırlat yarın 9:00 spor` in Spotlight. A notice with a sound appears on time, with a 10-minute snooze. |
+| **Menu bar indicators** | Optional CPU, memory and network speed in the menu bar; click to open Task Manager. |
+| **Live Dock icons** | Unread notification badges (read locally from Windows' notification store), a bar on the browser while a download is running, and today's date on a calendar app. |
+| **Screen saver** | After 2–30 idle minutes: a big clock over a slowly zooming wallpaper. Not while a full-screen app or audio/video is playing; can lock the screen when it closes. |
+| **Battery alerts** | A small notice at 20% and 10%, and when the battery is full while charging. |
+| **Backup** | *Settings → General*: export settings, Dock, workspaces, notes and reminders to one `.frost` file and restore them on another computer. |
 | **Languages** | English and Turkish. By default Frost follows the Windows display language; change it under *Settings → General*. |
 
 ## Requirements
@@ -96,6 +105,11 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 | `src/Widgets.cs` | Desktop widgets |
 | `src/Panels.cs` | Shared frosted-glass panel |
 | `src/Spotlight.cs`, `src/SpotExtras.cs` | Spotlight search; recent files, bookmarks, commands, emoji |
+| `src/StageManager.cs` | Stage Manager |
+| `src/Desktops.cs` | Apps on desktops, always on top |
+| `src/Toast.cs` | Notices, reminders, battery alerts |
+| `src/LiveIcons.cs` | Dock badges, download bar, calendar icon |
+| `src/Screensaver.cs`, `src/SysStats.cs`, `src/Backup.cs` | Screen saver, menu bar indicators, backup |
 | `src/QuickLook.cs` | Quick Look in File Explorer |
 | `src/Calendar.cs` | Calendar panel and holidays |
 | `src/AppVolume.cs` | Per-app volume (Windows audio sessions) |
@@ -112,7 +126,7 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 
 ## Privacy
 
-Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Spotlight reads browser bookmarks from their files on this computer; they are never sent anywhere. Clipboard history is never written to disk.
+Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Spotlight reads browser bookmarks from their files on this computer; they are never sent anywhere. Dock badges are read from Windows' notification store on this computer. Clipboard history is never written to disk.
 
 ## Notes
 
@@ -122,7 +136,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
@@ -146,6 +160,8 @@ Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınc
 | Ctrl+Alt+W | Widget'ları öne getir |
 | Alt+Boşluk | Spotlight (son dosyalar, yer imleri, komutlar, `:kalp` ile emoji) |
 | Boşluk (Dosya Gezgini'nde) | Hızlı Bakış |
+| Ctrl+Alt+Shift+S | Sahne Yöneticisi |
+| Ctrl+Alt+Shift+T | Pencereyi her zaman üstte tut |
 | Ctrl+Alt+Shift+↑ | Görev Kontrolü (sol üst köşe de açar) |
 | Ctrl+Alt+V | Pano geçmişi |
 | Ctrl+Alt+Shift+3 / 4 / 5 | Ekran görüntüsü: tüm ekran / bölge / araç çubuğu |
