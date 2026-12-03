@@ -1,0 +1,599 @@
+// Frost Ayarları: macOS Sistem Ayarları tarzında, kenar çubuklu ve anında uygulanan ayarlar penceresi
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Threading;
+
+namespace Frost
+{
+    public class SettingsWindow : Window
+    {
+        static readonly FontFamily UiFont = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        static readonly FontFamily IconFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+        readonly DockWindow dock;
+        IntPtr hwnd;
+        bool dark;
+        Brush fg, fg2, sideSel, sideHover, groupBg, groupBorder, sepBrush, accent, offBrush, segBg, segSel, contentBg, btnBg, btnHover;
+        StackPanel sideList, content;
+        TextBlock pageTitle;
+        ScrollViewer scroll;
+        string page = "dock";
+        readonly DispatcherTimer debounce;
+        Action pending;
+
+        static readonly string[][] Pages =
+        {
+            new[] { "dock", "Dock", "", "#FF0A84FF" },
+            new[] { "menubar", L.T("Menü Çubuğu"), "", "#FF8E8E93" },
+            new[] { "launchpad", "Launchpad", "", "#FFFF9F0A" },
+            new[] { "windows", L.T("Pencereler"), "", "#FF30D158" },
+            new[] { "appearance", L.T("Görünüm"), "", "#FFBF5AF2" },
+            new[] { "general", L.T("Genel"), "", "#FF636366" },
+        };
+
+        DockConfig Cfg { get { return dock.Config; } }
+
+        public SettingsWindow(DockWindow d)
+        {
+            dock = d;
+            Title = L.T("Frost Ayarları");
+            Width = 900; Height = 640; MinWidth = 760; MinHeight = 480;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ResizeMode = ResizeMode.CanResize;
+            Background = Brushes.Transparent;
+            // Standart pencere çerçevesi korunur (Windows 11 yuvarlak köşe + gölge), içerik her yere çizilir
+            WindowChrome.SetWindowChrome(this, new WindowChrome
+            {
+                CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6),
+                UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0)
+            });
+            SourceInitialized += (s, e) =>
+            {
+                hwnd = new WindowInteropHelper(this).Handle;
+                var src = HwndSource.FromHwnd(hwnd);
+                if (src.CompositionTarget != null) src.CompositionTarget.BackgroundColor = Colors.Transparent;
+                ApplyBackdrop();
+            };
+            debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            debounce.Tick += (s, e) => { debounce.Stop(); var p = pending; pending = null; if (p != null) p(); };
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
+            Build();
+        }
+
+        void Later(Action a) { pending = a; debounce.Stop(); debounce.Start(); }
+
+        static Brush B(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
+
+        void ApplyBackdrop()
+        {
+            if (hwnd == IntPtr.Zero) return;
+            int dm = dark ? 1 : 0;
+            MB.DwmSetWindowAttribute(hwnd, 20, ref dm, 4);    // koyu başlık/çerçeve
+            int backdrop = 2;                                 // DWMSBT_MAINWINDOW: Mica (duvar kâğıdı tonlu buzlu zemin)
+            MB.DwmSetWindowAttribute(hwnd, 38, ref backdrop, 4);
+            int round = 2;
+            MB.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
+        }
+
+        // ---------------------------------------------------------- iskelet
+        void Build()
+        {
+            dark = dock.IsDark;
+            fg = B(dark ? "#FFF2F2F7" : "#FF1D1D1F");
+            fg2 = B(dark ? "#FF98989F" : "#FF6E6E73");
+            sideSel = B(dark ? "#33FFFFFF" : "#1F000000");
+            sideHover = B(dark ? "#14FFFFFF" : "#0D000000");
+            contentBg = B(dark ? "#FF1C1C1E" : "#FFF5F5F7");   // tam opak: Windows'un soluk başlık düğmeleri içerikten görünmesin
+            groupBg = B(dark ? "#FF2C2C2E" : "#FFFFFFFF");
+            groupBorder = B(dark ? "#1FFFFFFF" : "#14000000");
+            sepBrush = B(dark ? "#1FFFFFFF" : "#14000000");
+            accent = B(dark ? "#FF0A84FF" : "#FF007AFF");
+            offBrush = B(dark ? "#FF48484A" : "#FFE5E5EA");
+            segBg = B(dark ? "#FF3A3A3C" : "#FFE8E8ED");
+            segSel = B(dark ? "#FF636366" : "#FFFFFFFF");
+            btnBg = B(dark ? "#FF3A3A3C" : "#FFFFFFFF");
+            btnHover = B(dark ? "#FF48484A" : "#FFF2F2F7");
+
+            var root = new Grid();
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            // kenar çubuğu (Mica zemin görünür)
+            var side = new Grid { Background = Brushes.Transparent };
+            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
+            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            side.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed && FindPage(e.OriginalSource as DependencyObject) == null) { try { DragMove(); } catch { } } };
+            side.Children.Add(TrafficLights());
+            sideList = new StackPanel { Margin = new Thickness(10, 0, 10, 10) };
+            Grid.SetRow(sideList, 1);
+            side.Children.Add(sideList);
+            root.Children.Add(side);
+
+            // içerik
+            var right = new Border { Background = contentBg };
+            Grid.SetColumn(right, 1);
+            var rg = new Grid();
+            rg.RowDefinitions.Add(new RowDefinition { Height = new GridLength(64) });
+            rg.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var header = new Border { Background = Brushes.Transparent };
+            header.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) { try { DragMove(); } catch { } } };
+            pageTitle = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, FontFamily = UiFont, Foreground = fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(30, 8, 0, 0) };
+            header.Child = pageTitle;
+            rg.Children.Add(header);
+            content = new StackPanel { Margin = new Thickness(30, 6, 30, 30), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch };
+            scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            scroll.Resources.Add(typeof(ScrollBar), ThinScrollBar(dark ? "#FF8E8E93" : "#FF9A9AA0"));
+            Grid.SetRow(scroll, 1);
+            rg.Children.Add(scroll);
+            right.Child = rg;
+            root.Children.Add(right);
+
+            Content = root;
+            ApplyBackdrop();
+            ShowPage(page);
+        }
+
+        FrameworkElement TrafficLights()
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 20, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            string[] cols = { "#FFFF5F57", "#FFFEBC2E", "#FF28C840" };
+            string[] glyphs = { "", "", "" };
+            for (int i = 0; i < 3; i++)
+            {
+                int idx = i;
+                var dot = new Border { Width = 13, Height = 13, CornerRadius = new CornerRadius(6.5), Background = B(cols[i]), Margin = new Thickness(0, 0, 8, 0), BorderBrush = B("#26000000"), BorderThickness = new Thickness(0.5) };
+                var g = new TextBlock { Text = glyphs[i], FontFamily = IconFont, FontSize = 7, Foreground = B("#99000000"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden };
+                dot.Child = g;
+                sp.Children.Add(dot);
+                dot.MouseLeftButtonUp += (s, e) =>
+                {
+                    e.Handled = true;
+                    if (idx == 0) Close();
+                    else if (idx == 1) WindowState = WindowState.Minimized;
+                    else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                };
+            }
+            sp.MouseEnter += (s, e) => { foreach (Border b in sp.Children) b.Child.Visibility = Visibility.Visible; };
+            sp.MouseLeave += (s, e) => { foreach (Border b in sp.Children) b.Child.Visibility = Visibility.Hidden; };
+            return sp;
+        }
+
+        string FindPage(DependencyObject d)
+        {
+            while (d != null)
+            {
+                var fe = d as FrameworkElement;
+                if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("page:")) return (string)fe.Tag;
+                d = (d is Visual) ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+
+        void ShowPage(string key)
+        {
+            page = key;
+            sideList.Children.Clear();
+            foreach (var p in Pages)
+            {
+                string k = p[0];
+                var icon = new Border
+                {
+                    Width = 24, Height = 24, CornerRadius = new CornerRadius(6), Background = B(p[3]), Margin = new Thickness(0, 0, 10, 0),
+                    Child = new TextBlock { Text = p[2], FontFamily = IconFont, FontSize = 13, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(icon);
+                row.Children.Add(new TextBlock { Text = p[1], FontSize = 13.5, FontFamily = UiFont, Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
+                bool selected = k == key;
+                var item = new Border { Child = row, Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 1, 0, 1), Tag = "page:" + k, Background = selected ? sideSel : Brushes.Transparent };
+                if (!selected)
+                {
+                    item.MouseEnter += (s, e) => item.Background = sideHover;
+                    item.MouseLeave += (s, e) => item.Background = Brushes.Transparent;
+                }
+                item.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (k != page) ShowPage(k); };
+                sideList.Children.Add(item);
+            }
+            content.Children.Clear();
+            switch (key)
+            {
+                case "dock": pageTitle.Text = "Dock"; DockPage(); break;
+                case "menubar": pageTitle.Text = L.T("Menü Çubuğu"); MenuBarPage(); break;
+                case "launchpad": pageTitle.Text = "Launchpad"; LaunchpadPage(); break;
+                case "appearance": pageTitle.Text = L.T("Görünüm"); AppearancePage(); break;
+                case "windows": pageTitle.Text = L.T("Pencereler"); WindowsPage(); break;
+                default: pageTitle.Text = L.T("Genel"); GeneralPage(); break;
+            }
+            scroll.ScrollToTop();
+            // sayfa geçişi: içerik hafifçe aşağıdan süzülerek belirir
+            var tt = new TranslateTransform(0, 8);
+            content.RenderTransform = tt;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+        }
+
+        // macOS tarzı ince, yuvarlak, üzerine gelince kalınlaşan kaydırma çubuğu
+        static Style ThinScrollBar(string thumb)
+        {
+            const string x = @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>
+ <Setter Property='Width' Value='12'/>
+ <Setter Property='MinWidth' Value='12'/>
+ <Setter Property='Template'><Setter.Value>
+  <ControlTemplate TargetType='ScrollBar'>
+   <Grid Background='Transparent' Width='12'>
+    <Track x:Name='PART_Track' IsDirectionReversed='True'>
+     <Track.Thumb>
+      <Thumb>
+       <Thumb.Template>
+        <ControlTemplate TargetType='Thumb'>
+         <Border x:Name='t' CornerRadius='3' Width='6' Background='{THUMB}' Opacity='0.55' HorizontalAlignment='Center' Margin='0,2'/>
+         <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='t' Property='Opacity' Value='0.9'/><Setter TargetName='t' Property='Width' Value='8'/><Setter TargetName='t' Property='CornerRadius' Value='4'/></Trigger>
+          <Trigger Property='IsDragging' Value='True'><Setter TargetName='t' Property='Opacity' Value='1'/><Setter TargetName='t' Property='Width' Value='8'/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </Thumb.Template>
+      </Thumb>
+     </Track.Thumb>
+    </Track>
+   </Grid>
+  </ControlTemplate>
+ </Setter.Value></Setter>
+</Style>";
+            return (Style)XamlReader.Parse(x.Replace("{THUMB}", thumb));
+        }
+
+        // ---------------------------------------------------------- sayfalar
+        void DockPage()
+        {
+            Section(L.T("Boyut"));
+            Group(
+                SliderRow(L.T("Simge boyutu"), null, 32, 80, Cfg.iconSize, v => Later(() => dock.SetIconSizes((int)v, Math.Max((int)v, Cfg.magnifiedSize)))),
+                Row(L.T("Büyütme"), L.T("Fare üzerine gelince simgeler büyür"), Switch(Cfg.magnification, on => { Cfg.magnification = on; dock.SaveSettings(); })),
+                SliderRow(L.T("Büyütme boyutu"), null, 40, 160, Cfg.magnifiedSize, v => Later(() => dock.SetIconSizes(Cfg.iconSize, Math.Max(Cfg.iconSize, (int)v)))));
+            Section(L.T("Davranış"));
+            Group(
+                Row(L.T("Otomatik gizle"), null, Segmented(new[] { L.T("Pencere değince"), L.T("Her zaman"), L.T("Sadece tam ekranda") }, new[] { "smart", "always", "never" }, Cfg.autoHide, k => dock.SetAutoHide(k))),
+                Row(L.T("Pencereler Dock'un altına girmesin"), L.T("Büyütülmüş pencereler Dock'un üstünde durur"), Switch(Cfg.reserveSpace, on => dock.SetReserveSpace(on))),
+                Row(L.T("Windows görev çubuğunu gizle"), L.T("Gizliyken sistem tepsisine menü çubuğundaki ••• ile ulaşılır"), Switch(Cfg.hideTaskbar, on => dock.SetHideTaskbar(on))));
+            Section(L.T("Görünüm"));
+            Group(
+                Row(L.T("Uygulama adlarını göster"), L.T("Simgenin üzerine gelince adı görünür"), Switch(Cfg.showLabels, on => { Cfg.showLabels = on; dock.SaveSettings(); })),
+                Row(L.T("Pencere önizlemeleri"), L.T("Açık uygulamanın simgesinde bekleyince pencereleri gösterir"), Switch(Cfg.previews, on => { Cfg.previews = on; dock.SaveSettings(); })),
+                Row(L.T("Buzlu cam zemin"), L.T("Dock'un arkası bulanık görünür"), Switch(Cfg.glass, on => dock.SetGlass(on))));
+        }
+
+        void MenuBarPage()
+        {
+            Section(L.T("Menü çubuğu"));
+            Group(
+                Row(L.T("Menü çubuğunu göster"), null, Switch(Cfg.menuBar, on => dock.SetMenuBar(on))),
+                Row(L.T("Otomatik gizle"), L.T("Fare ekranın üst kenarına gelince görünür"), Switch(Cfg.menuBarAutoHide, on => dock.SetMenuBarAutoHide(on))));
+            Section(L.T("Saat ve durum"));
+            Group(
+                Row(L.T("Saatte saniyeleri göster"), null, Switch(Cfg.clockSeconds, on => { Cfg.clockSeconds = on; dock.SaveSettings(); })),
+                Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })));
+        }
+
+        void LaunchpadPage()
+        {
+            string hk = (Cfg.launchpadHotkey ?? "win").ToLowerInvariant();
+            Section(L.T("Kısayol"));
+            Group(
+                Row(L.T("Launchpad'i açan tuş"), L.T("Windows tuşu seçiliyse Başlat menüsüne Ctrl+Esc ile ulaşılır"),
+                    Segmented(new[] { "Windows", "F4", "Ctrl+Space", "Alt+Space", L.T("Yok") }, new[] { "win", "f4", "ctrl+space", "alt+space", "none" }, hk, k => dock.SetHotkey(k))));
+            Section(L.T("Uygulamalar"));
+            int n = Cfg.launchpadHidden.Count;
+            Group(
+                Row(L.T("Gizlenen uygulamalar"), n == 0 ? L.T("Gizlenmiş uygulama yok") : n + L.T(" uygulama Launchpad'de gizli"),
+                    Button(L.T("Tümünü geri getir"), n == 0 ? null : (Action)(() => { dock.ResetLaunchpadHidden(); ShowPage("launchpad"); }))),
+                Row(L.T("Launchpad'i aç"), null, Button(L.T("Aç"), () => dock.ToggleLaunchpad())));
+        }
+
+        void WindowsPage()
+        {
+            Section(L.T("Pencere geçişi (Alt+Tab)"));
+            Group(Row(L.T("Frost geçiş ekranını kullan"), L.T("Alt+Tab'da canlı önizlemeler, yazarak arama, W ile pencere kapatma, Q ile uygulamadan çıkma. Kapalıyken Windows'un kendi ekranı açılır."),
+                Switch(Cfg.altTab, on => dock.SetAltTab(on))));
+            Section(L.T("Sol alt köşe"));
+            Group(
+                Row(L.T("Ekranı kilitle"), L.T("Fare sol alt köşede durunca kilit simgesinin halkası dolar ve ekran kilitlenir; fareyi çekersen iptal olur. Tam ekran oyun ve videolarda çalışmaz."),
+                    Switch(Cfg.cornerLock, on => { Cfg.cornerLock = on; dock.SaveSettings(); })),
+                SliderRow(L.T("Kilitlemeden önce bekleme"), L.T("Halkanın dolma süresi"), 1, 5, Cfg.cornerLockDelayMs / 1000.0, 0.5,
+                    v => v.ToString("0.0", L.Culture) + L.T(" sn"),
+                    v => Later(() => { Cfg.cornerLockDelayMs = (int)Math.Round(v * 1000); dock.SaveSettings(); })));
+            Section(L.T("Sağ alt köşe"));
+            Group(
+                Row(L.T("Masaüstünü göster"), L.T("Köşeye tıklayınca pencereler ekran kenarlarına kayar; tekrar tıklayınca ya da bir pencereye geçince geri gelir"),
+                    Switch(Cfg.cornerShowDesktop, on => { Cfg.cornerShowDesktop = on; dock.SaveSettings(); })),
+                Row(L.T("Bekleyince masaüstü önizlemesi"), L.T("Fare köşede yarım saniye durunca pencereler şeffaflaşır, çekince geri gelir"),
+                    Switch(Cfg.cornerPeek, on => { Cfg.cornerPeek = on; dock.SaveSettings(); })));
+            Section(L.T("Klavyeyle pencere yerleştirme"));
+            Group(
+                Row(L.T("Kısayolları kullan"), L.T("Öndeki pencereyi tek tuşla ekranın bir bölümüne yerleştirir. Aynı yöne tekrar basınca ½ → ⅔ → ⅓ arasında döner."),
+                    Switch(Cfg.windowHotkeys, on => dock.SetWindowHotkeys(on))),
+                Row(L.T("Animasyonlu geçiş"), L.T("Pencere yeni yerine sıçramak yerine yumuşakça kayar ve boyutlanır"),
+                    Switch(Cfg.windowAnimations, on => dock.SetWindowAnimations(on))));
+            Section(L.T("Kısayollar"));
+            Group(
+                Row(L.T("Sol yarı  (tekrar: ⅔, ⅓)"), null, Keys("Ctrl", "Alt", "←")),
+                Row(L.T("Sağ yarı  (tekrar: ⅔, ⅓)"), null, Keys("Ctrl", "Alt", "→")),
+                Row(L.T("Ekranı doldur"), null, Keys("Ctrl", "Alt", "↑")),
+                Row(L.T("Ortala"), null, Keys("Ctrl", "Alt", "↓")),
+                Row(L.T("Büyüt / önceki boyut"), null, Keys("Ctrl", "Alt", "Enter")),
+                Row(L.T("Sol · orta · sağ üçte bir"), null, Keys("Ctrl", "Alt", "D / F / G")),
+                Row(L.T("Sol · sağ üçte iki"), null, Keys("Ctrl", "Alt", "Shift", "← / →")),
+                Row(L.T("Masaüstü yığınlarını öne getir"), null, Keys("Ctrl", "Alt", "Y")));
+            content.Children.Add(new TextBlock
+            {
+                Text = L.T("Pencereyi fareyle ekran kenarına sürükleyerek de yerleştirebilirsin (Windows'un kendi yerleştirme özelliği). Aynı seçenekler menü çubuğundaki Pencere menüsünde de var."),
+                Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
+            });
+            Section(L.T("Pencere grupları"));
+            int gs = Cfg.groupStep <= 0 ? 10 : Cfg.groupStep;
+            Group(
+                Row(L.T("Nasıl kurulur"), L.T("Alt+Tab açıkken pencereleri Boşluk ile sırayla seç (①②③); Alt'ı bırakınca seçim sırasına göre yan yana dizilir. 2–3 pencere eşit sütun, 4 ve üzeri ızgara olur."), new Border()),
+                Row(L.T("Boyut adımı"), L.T("Ctrl+Alt+ok ile sınır her basışta bu kadar kayar"),
+                    Segmented(new[] { "%5", "%10", "%15", "%20" }, new[] { "5", "10", "15", "20" }, gs.ToString(), k => dock.SetGroupStep(int.Parse(k)))));
+            Section(L.T("Grup kısayolları (öndeki pencere gruptayken)"));
+            Group(
+                Row(L.T("Gruptaki pencereler arasında geç"), null, Keys("Win", "← ↑ → ↓")),
+                Row(L.T("Sırayla dolaş (Shift: geri)"), null, Keys("Ctrl", "Alt", "Tab")),
+                Row(L.T("Sınırı it / boyutlandır"), null, Keys("Ctrl", "Alt", "← ↑ → ↓")),
+                Row(L.T("Komşusuyla yer değiştir"), null, Keys("Ctrl", "Alt", "Shift", "← / →")),
+                Row(L.T("Düzen: sütun → satır → ana + yığın"), null, Keys("Ctrl", "Alt", L.T("Boşluk"))),
+                Row(L.T("Eşit dağıt"), null, Keys("Ctrl", "Alt", "Shift", L.T("Boşluk"))),
+                Row(L.T("Ana pencere yap"), null, Keys("Ctrl", "Alt", "Enter")),
+                Row(L.T("Grubu çöz"), null, Keys("Ctrl", "Alt", "Backspace")));
+            content.Children.Add(new TextBlock
+            {
+                Text = L.T("Grup penceresini fareyle kenarından boyutlandırınca komşuları canlı olarak uyum sağlar. Başlığından sürükleyip uzaklaştırınca ya da büyütünce gruptan çıkar; küçültülen pencerenin yerini diğerleri doldurur."),
+                Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        FrameworkElement Keys(params string[] keys)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var k in keys)
+                sp.Children.Add(new Border
+                {
+                    Background = btnBg, BorderBrush = groupBorder, BorderThickness = new Thickness(1, 1, 1, 2), CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(7, 2, 7, 3), Margin = new Thickness(4, 0, 0, 0), MinWidth = 26,
+                    Child = new TextBlock { Text = k, FontSize = 12, FontFamily = UiFont, Foreground = fg, HorizontalAlignment = HorizontalAlignment.Center }
+                });
+            return sp;
+        }
+
+        void AppearancePage()
+        {
+            Section(L.T("Tema"));
+            Group(
+                Row(L.T("Görünüm"), L.T("Dock, menü çubuğu, Launchpad ve menüler için"),
+                    Segmented(new[] { L.T("Sistemle aynı"), L.T("Açık"), L.T("Koyu") }, new[] { "auto", "light", "dark" }, Cfg.theme ?? "auto", k =>
+                    {
+                        dock.SetTheme(k);
+                        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build));   // pencere de yeni temaya geçsin
+                    })));
+            Section(L.T("Masaüstü"));
+            Group(
+                Row(L.T("Masaüstü Yığınları"), L.T("Masaüstündeki dosyalar türlerine göre düzenli yığınlarda durur; tıklayınca içleri açılır. Dosyalar taşınmaz, kapatınca eski masaüstü simgeleri geri gelir."),
+                    Switch(Cfg.desktopStacks, on => dock.SetDesktopStacks(on))),
+                Row(L.T("Yığınların yeri"), L.T("Panel, yığının ekranın içine bakan tarafında açılır"),
+                    Segmented(new[] { L.T("Sol"), L.T("Sağ") }, new[] { "left", "right" }, Cfg.stacksSide ?? "left", k => dock.SetStacksSide(k))),
+                Row(L.T("Gruplama"), L.T("Türe göre (Klasörler, Resimler…) ya da son değişiklik tarihine göre (Bugün, Dün, Son 7 gün…)"),
+                    Segmented(new[] { L.T("Tür"), L.T("Tarih") }, new[] { "kind", "date" }, Cfg.stacksGroup ?? "kind", k => dock.SetStacksGroup(k))),
+                Row(L.T("Ekran kenarına gelince göster"), L.T("Fare yığınların olduğu kenarda kısa süre durunca yığınlar pencerelerin önüne kayar, uzaklaşınca geri çekilir"),
+                    Switch(Cfg.stacksEdgeReveal, on => { Cfg.stacksEdgeReveal = on; dock.SaveSettings(); })),
+                Row(L.T("Kısayolla öne getir  (Ctrl+Alt+Y)"), L.T("Yığınlar pencerelerin önüne kayarak gelir; başka bir yere tıklayınca ya da dosya açınca geri çekilir"),
+                    Switch(Cfg.stacksHotkey, on => dock.SetStacksHotkey(on))),
+                Row(L.T("Panel boyutu"), L.T("Paneli sağ alt köşesinden sürükleyerek boyutlandırabilirsin; boyut hatırlanır"),
+                    Button(L.T("Otomatiğe döndür"), () => { Cfg.stackPopupW = 0; Cfg.stackPopupH = 0; dock.SaveSettings(); })));
+            Section(L.T("Widget'lar"));
+            Group(
+                Row(L.T("Masaüstü widget'ları"), L.T("Yığınların karşı tarafında, pencerelerin arkasında durur. Sağ alt köşe önizlemesinde pencereler şeffaflaşınca net görünür."),
+                    Switch(Cfg.widgets, on => dock.SetWidgets(on))),
+                Row(L.T("Kısayolla öne getir  (Ctrl+Alt+W)"), L.T("Widget'lar pencerelerin önüne kayar; not yazabilirsin. Başka yere tıklayınca ya da Esc ile geri çekilir."),
+                    Switch(Cfg.widgetsHotkey, on => dock.SetWidgetsHotkey(on))));
+            Group(
+                Row(L.T("Saat ve takvim"), null, Switch(Cfg.widgetClock, on => { Cfg.widgetClock = on; dock.RefreshWidgets(); })),
+                Row(L.T("Hava durumu"), L.T("Open-Meteo'dan alınır (ücretsiz, hesap gerekmez); sadece seçtiğin şehrin konumu gönderilir. Şehri değiştirmek için widget'taki şehir adına tıkla.") + (string.IsNullOrEmpty(Cfg.weatherCity) ? "" : L.T("  Şu an: ") + Cfg.weatherCity),
+                    Switch(Cfg.widgetWeather, on => { Cfg.widgetWeather = on; dock.RefreshWidgets(); })),
+                Row(L.T("Sistem durumu"), L.T("İşlemci, bellek, disk, ağ hızı ve açık kalma süresi"),
+                    Switch(Cfg.widgetSystem, on => { Cfg.widgetSystem = on; dock.RefreshWidgets(); })),
+                Row(L.T("Medya kontrolü"), L.T("Çalan şarkı ya da video (Spotify, YouTube, Stremio…); bir şey çalmıyorsa gizlenir"),
+                    Switch(Cfg.widgetMedia, on => { Cfg.widgetMedia = on; dock.RefreshWidgets(); })),
+                Row(L.T("Notlar"), L.T("Yazdıkların bu bilgisayarda saklanır"),
+                    Switch(Cfg.widgetNotes, on => { Cfg.widgetNotes = on; dock.RefreshWidgets(); })));
+            Section(L.T("Pencereler"));
+            Group(Row(L.T("macOS tarzı başlık çubukları ve kenarlıklar"), L.T("Tüm pencerelerde başlık çubuğu nötr gri/grafit olur, renkli kenarlık yerine ince gri çizgi gelir. Başlığını kendi çizen uygulamalarda (Chrome, VS Code gibi) sadece kenarlık değişir. Kapatınca her şey Windows varsayılanına döner."),
+                Switch(Cfg.windowStyle, on => dock.SetWindowStyle(on))));
+        }
+
+        void GeneralPage()
+        {
+            Section(L.T("Dil", "Language"));
+            Group(Row(L.T("Arayüz dili", "Interface language"), L.T("Değiştirince Frost yeniden başlar", "Frost restarts when you change it"),
+                Segmented(new[] { L.T("Windows ile aynı", "Match Windows"), "Türkçe", "English" }, new[] { "auto", "tr", "en" }, Cfg.language ?? "auto", k => dock.SetLanguage(k))));
+            Section(L.T("Başlangıç"));
+            Group(Row(L.T("Windows açılışında başlat"), L.T("Bilgisayar açılınca Dock, menü çubuğu ve Launchpad hazır olur"), Switch(DockWindow.IsAutostart(), on => DockWindow.SetAutostart(on))));
+            Section(L.T("Dosyalar"));
+            Group(
+                Row(L.T("Ayar dosyası"), "dock.json", Button(L.T("Aç"), () => OpenFile(DockWindow.ConfigPath))),
+                Row(L.T("Kayıt dosyası"), "dock.log", Button(L.T("Aç"), () => OpenFile(System.IO.Path.Combine(DockWindow.Dir, "dock.log")))));
+            Section("Frost");
+            Group(Row(L.T("Frost'u kapat"), L.T("Windows görev çubuğu geri gelir; tekrar açmak için install.ps1"),
+                Button(L.T("Kapat"), () =>
+                {
+                    if (MessageBox.Show(this, L.T("Dock, menü çubuğu ve Launchpad kapatılsın mı?"), "Frost", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    { Close(); dock.Close(); }
+                })));
+            content.Children.Add(new TextBlock
+            {
+                Text = L.T("Frost · Windows için macOS tarzı arayüz\nHiçbir şey indirmeden, Windows'un kendi .NET bileşenleriyle derlendi.", "Frost · a macOS-style interface for Windows\nBuilt with Windows' own .NET components; nothing to download."),
+                Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        static void OpenFile(string path)
+        {
+            try { Process.Start("notepad.exe", "\"" + path + "\""); } catch { }
+        }
+
+        // ---------------------------------------------------------- yapı taşları
+        void Section(string title)
+        {
+            content.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, FontFamily = UiFont, Foreground = fg, Margin = new Thickness(4, 14, 0, 8) });
+        }
+
+        void Group(params FrameworkElement[] rows)
+        {
+            var sp = new StackPanel();
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (i > 0) sp.Children.Add(new Border { Height = 1, Background = sepBrush, Margin = new Thickness(14, 0, 0, 0) });
+                sp.Children.Add(rows[i]);
+            }
+            content.Children.Add(new Border { Child = sp, Background = groupBg, BorderBrush = groupBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 6) });
+        }
+
+        FrameworkElement Row(string title, string subtitle, FrameworkElement control)
+        {
+            var g = new Grid { Margin = new Thickness(14, 10, 14, 10), MinHeight = 30 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            texts.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontFamily = UiFont, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+            if (!string.IsNullOrEmpty(subtitle))
+                texts.Children.Add(new TextBlock { Text = subtitle, FontSize = 12, FontFamily = UiFont, Foreground = fg2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            g.Children.Add(texts);
+            control.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(control, 1);
+            g.Children.Add(control);
+            return g;
+        }
+
+        FrameworkElement Switch(bool on, Action<bool> changed)
+        {
+            var knob = new Ellipse { Width = 20, Height = 20, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 0, 0, 0), Effect = new DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Direction = 270, Opacity = 0.25 } };
+            var tt = new TranslateTransform(on ? 16 : 0, 0);
+            knob.RenderTransform = tt;
+            var grid = new Grid();
+            grid.Children.Add(knob);
+            var track = new Border { Width = 40, Height = 24, CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Child = grid };
+            bool state = on;
+            track.Background = state ? accent : offBrush;
+            track.MouseLeftButtonUp += (s, e) =>
+            {
+                state = !state;
+                track.Background = state ? accent : offBrush;
+                tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(state ? 16 : 0, TimeSpan.FromMilliseconds(140)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                try { changed(state); } catch (Exception ex) { DockWindow.Log("Ayar uygulanamadı: " + ex.Message); }
+            };
+            return track;
+        }
+
+        FrameworkElement Segmented(string[] labels, string[] keys, string current, Action<string> picked)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            var items = new List<Border>();
+            for (int i = 0; i < labels.Length; i++)
+            {
+                string key = keys[i];
+                var b = new Border
+                {
+                    CornerRadius = new CornerRadius(6), Padding = new Thickness(11, 4, 11, 5), Cursor = Cursors.Hand, Tag = key,
+                    Child = new TextBlock { Text = labels[i], FontSize = 12.5, FontFamily = UiFont, Foreground = fg }
+                };
+                items.Add(b);
+                sp.Children.Add(b);
+                b.MouseLeftButtonUp += (s, e) =>
+                {
+                    foreach (var x in items) Paint(x, x == b);
+                    try { picked(key); } catch (Exception ex) { DockWindow.Log("Ayar uygulanamadı: " + ex.Message); }
+                };
+            }
+            foreach (var x in items) Paint(x, (string)x.Tag == current);
+            return new Border { Background = segBg, CornerRadius = new CornerRadius(8), Padding = new Thickness(2), Child = sp };
+        }
+
+        void Paint(Border b, bool selected)
+        {
+            b.Background = selected ? segSel : Brushes.Transparent;
+            b.Effect = selected ? new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0.5, Direction = 270, Opacity = 0.18 } : null;
+        }
+
+        FrameworkElement Button(string text, Action click)
+        {
+            var b = new Border
+            {
+                Background = btnBg, BorderBrush = groupBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(14, 5, 14, 6), Cursor = click != null ? Cursors.Hand : Cursors.Arrow, Opacity = click != null ? 1 : 0.45,
+                Child = new TextBlock { Text = text, FontSize = 13, FontFamily = UiFont, Foreground = fg }
+            };
+            if (click != null)
+            {
+                b.MouseEnter += (s, e) => b.Background = btnHover;
+                b.MouseLeave += (s, e) => b.Background = btnBg;
+                b.MouseLeftButtonUp += (s, e) => { e.Handled = true; try { click(); } catch (Exception ex) { DockWindow.Log("Ayar düğmesi hatası: " + ex.Message); } };
+            }
+            return b;
+        }
+
+        const string SliderXaml = @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>
+ <Grid Height='24' Background='Transparent'>
+  <Track x:Name='PART_Track'>
+   <Track.DecreaseRepeatButton>
+    <RepeatButton Command='Slider.DecreaseLarge' Focusable='False'>
+     <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Grid Background='Transparent'><Border Height='4' CornerRadius='2' Background='{ACC}' VerticalAlignment='Center'/></Grid></ControlTemplate></RepeatButton.Template>
+    </RepeatButton>
+   </Track.DecreaseRepeatButton>
+   <Track.IncreaseRepeatButton>
+    <RepeatButton Command='Slider.IncreaseLarge' Focusable='False'>
+     <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Grid Background='Transparent'><Border Height='4' CornerRadius='2' Background='{TRK}' VerticalAlignment='Center'/></Grid></ControlTemplate></RepeatButton.Template>
+    </RepeatButton>
+   </Track.IncreaseRepeatButton>
+   <Track.Thumb>
+    <Thumb Width='20' Height='20' Focusable='False'>
+     <Thumb.Template><ControlTemplate TargetType='Thumb'><Ellipse Fill='White' Stroke='#22000000' StrokeThickness='0.5'><Ellipse.Effect><DropShadowEffect BlurRadius='4' ShadowDepth='1' Direction='270' Opacity='0.3'/></Ellipse.Effect></Ellipse></ControlTemplate></Thumb.Template>
+    </Thumb>
+   </Track.Thumb>
+  </Track>
+ </Grid>
+</ControlTemplate>";
+
+        FrameworkElement SliderRow(string title, string subtitle, double min, double max, double value, Action<double> changed)
+        {
+            return SliderRow(title, subtitle, min, max, value, 1, v => (int)v + " px", changed);
+        }
+
+        FrameworkElement SliderRow(string title, string subtitle, double min, double max, double value, double step, Func<double, string> format, Action<double> changed)
+        {
+            var valueText = new TextBlock { Text = format(value), FontSize = 12.5, FontFamily = UiFont, Foreground = fg2, Width = 52, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var slider = new Slider
+            {
+                Minimum = min, Maximum = max, Value = value, Width = 240, IsMoveToPointEnabled = true, SmallChange = step, LargeChange = step * 4,
+                IsSnapToTickEnabled = true, TickFrequency = step, VerticalAlignment = VerticalAlignment.Center,
+                Template = (ControlTemplate)XamlReader.Parse(SliderXaml.Replace("{ACC}", ((SolidColorBrush)accent).Color.ToString()).Replace("{TRK}", ((SolidColorBrush)offBrush).Color.ToString()))
+            };
+            slider.ValueChanged += (s, e) => { valueText.Text = format(e.NewValue); changed(e.NewValue); };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(slider);
+            sp.Children.Add(valueText);
+            return Row(title, subtitle, sp);
+        }
+    }
+}

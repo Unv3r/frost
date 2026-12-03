@@ -1,0 +1,7 @@
+# Build output and local data (Frost builds into %LOCALAPPDATA%\Frost, never into the repo)
+*.exe
+*.pdb
+*.log
+dock.json
+notes.txt
+backup/
