@@ -234,9 +234,14 @@ namespace Frost
         // ---------------------------------------------------------- görünüm
         static Brush B(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
 
+        // Menü çubuğu, arkasındaki duvar kâğıdına göre açık ya da koyu olur (macOS gibi); kapalıysa sistem temasına uyar
+        bool BarDark { get { var t = Accent.TopDark; return dock.Config.menuBarWallpaper && t.HasValue ? t.Value : dock.IsDark; } }
+        bool appliedDark;
+        public bool NeedsTheme { get { return appliedDark != BarDark; } }
+
         public void ApplyTheme()
         {
-            bool dark = dock.IsDark;
+            bool dark = BarDark; appliedDark = dark;
             bar.BorderBrush = B(dark ? "#26FFFFFF" : "#14000000");
             ApplyBlur();
             fgBrush = B(dark ? "#FFF2F2F2" : "#FF1D1D1F");
@@ -250,7 +255,7 @@ namespace Frost
         void ApplyBlur()
         {
             if (hwnd == IntPtr.Zero) return;
-            bool dark = dock.IsDark;
+            bool dark = BarDark;
             // renk biçimi AABBGGRR
             MB.ApplyAcrylic(hwnd, dark, Accent.MixTint(dark ? unchecked((int)0x8C1E1C1C) : unchecked((int)0x66F6F3F3), dark, 0.08));
         }

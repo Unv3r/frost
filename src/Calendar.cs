@@ -95,7 +95,7 @@ namespace Frost
 
         public void Toggle()
         {
-            if (IsVisible) { HidePanel(); return; }
+            if (IsOpen) { HidePanel(); return; }
             ShowAt(SystemParameters.PrimaryScreenWidth - W - 10, 36);
         }
 

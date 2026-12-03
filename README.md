@@ -46,6 +46,13 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Focus dimming** | `Ctrl+Alt+Shift+F`: everything except the front window is dimmed and blurred; turns on by itself during a focus session. Click a dimmed window to bring it forward. |
 | **Wallpaper colors** | Frost's accent color and the Dock/menu bar glass tint follow the wallpaper's main color. Optionally Windows' accent color too (restored when turned off or when Frost quits). |
 | **Uniform Dock icons** | Every icon sits on the same rounded square (neutral or colored); square icons only get matching corners. |
+| **Rounded screen corners** | The four corners of the screen are softly rounded. Click-through, kept out of screenshots, hidden in full-screen games and videos. |
+| **Menu bar follows the wallpaper** | Light bar with dark text over a bright wallpaper, dark bar with light text over a dark one. |
+| **Smooth panels** | Spotlight, Control Center, the calendar and other panels grow with a light spring and shrink away when closed. |
+| **Startup greeting** | When you sign in, "hello" is written by hand over the blurred wallpaper, then the desktop opens. |
+| **Animated wallpaper** | *Aurora*: slowly flowing clouds of color that change through the day; *Drift*: the current wallpaper slowly zooms and pans. Sits behind the desktop icons, pauses when nobody can see it and (optionally) on battery. The accent color and menu bar follow its colors. |
+| **More widgets** | Reminders (add one by typing "3:30pm meeting" and pressing Enter) and battery with connected Bluetooth devices and their battery level. |
+| **Theme packs** | *Settings → Appearance*: Daylight, Midnight, Aurora, Drift and Plain change the wallpaper, theme, animated wallpaper, Dock icons, glass and corners at once. Save your own look as a pack; *Go back* restores the look from before the first pack. |
 | **Languages** | English and Turkish. By default Frost follows the Windows display language; change it under *Settings → General*. |
 
 ## Requirements
@@ -142,7 +149,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, Dock'a akarak küçülme, odak karartma, duvar kâğıdına uyan renkler, tutarlı Dock simgeleri, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, Hızlı Bakış (Gezginde Boşluk), takvim, uygulama başına ses, Sahne Yöneticisi, hatırlatıcılar, ekran koruyucu, pil uyarıları, Dock rozetleri, sistem göstergeleri, ayar yedekleme, Dock'a akarak küçülme, odak karartma, duvar kâğıdına uyan renkler ve menü çubuğu, tutarlı Dock simgeleri, yuvarlak ekran köşeleri, yumuşak panel geçişleri, açılış karşılaması, hareketli duvar kâğıdı (kutup ışıkları ve süzülen), tema paketleri, hatırlatıcı ve pil/Bluetooth cihaz widget'ları, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 

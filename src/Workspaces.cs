@@ -228,8 +228,7 @@ namespace Frost
 
         public override void HidePanel()
         {
-            base.HidePanel();
-            Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } }));
+            HideThen(() => Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } })));
         }
 
         protected override void OnShown() { box.Focus(); Keyboard.Focus(box); box.SelectAll(); }

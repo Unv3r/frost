@@ -16,13 +16,28 @@ namespace Frost
     {
         static readonly Color DefaultDark = Color.FromRgb(0x0A, 0x84, 0xFF), DefaultLight = Color.FromRgb(0x00, 0x7A, 0xFF);
         static Color? wall;          // duvar kâğıdından bulunan renk (ham)
+        static bool? wallTop;        // duvar kâğıdının üst şeridi koyu mu (menü çubuğu için)
         static string wallFor;       // hangi dosya + tarih için hesaplandı
+        static bool liveOn; static Color liveColor; static bool liveTop;   // hareketli duvar kâğıdı açıkken onun renkleri geçerli
         public static bool Enabled = true;
+
+        static Color? Raw { get { return liveOn ? liveColor : wall; } }
+
+        // Menü çubuğunun arkasındaki duvar kâğıdı koyu mu; bilinmiyorsa null
+        public static bool? TopDark { get { return liveOn ? liveTop : wallTop; } }
 
         public static Color Get(bool dark)
         {
-            if (!Enabled || wall == null) return dark ? DefaultDark : DefaultLight;
-            return Tune(wall.Value, dark);
+            if (!Enabled || Raw == null) return dark ? DefaultDark : DefaultLight;
+            return Tune(Raw.Value, dark);
+        }
+
+        // Hareketli duvar kâğıdı kendi renklerini bildirir; görünür bir fark varsa true
+        public static bool SetLive(bool on, Color c, bool topDark)
+        {
+            string before = Hex(true) + Hex(false) + TopDark;
+            liveOn = on; liveColor = c; liveTop = topDark;
+            return before != Hex(true) + Hex(false) + TopDark;
         }
 
         public static string Hex(bool dark) { return Hex(dark, 0xFF); }
@@ -31,7 +46,7 @@ namespace Frost
         // Akrilik tonuna (AABBGGRR) vurgu renginden biraz katar
         public static int MixTint(int abgr, bool dark, double amount)
         {
-            if (!Enabled || wall == null) return abgr;
+            if (!Enabled || Raw == null) return abgr;
             var c = Get(dark);
             uint u = unchecked((uint)abgr);
             byte a = (byte)(u >> 24), b = (byte)(u >> 16), g = (byte)(u >> 8), r = (byte)u;
@@ -65,12 +80,13 @@ namespace Frost
             wallFor = key;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                Color? c = null;
+                Color? c = null; bool? top = null;
                 try { if (p != null) c = Dominant(p); } catch (Exception ex) { DockWindow.Log("Duvar kâğıdı rengi bulunamadı: " + ex.Message); }
+                try { if (p != null) top = TopIsDark(p); } catch { }
                 dock.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    bool diff = c.HasValue != wall.HasValue || (c.HasValue && wall.HasValue && c.Value != wall.Value);
-                    wall = c;
+                    bool diff = c.HasValue != wall.HasValue || (c.HasValue && wall.HasValue && c.Value != wall.Value) || top != wallTop;
+                    wall = c; wallTop = top;
                     if (c.HasValue) DockWindow.Log("Duvar kâğıdı rengi: " + Hex(true));
                     if (diff && changed != null) changed();
                 }));
@@ -107,6 +123,32 @@ namespace Frost
             double W = weight[best];
             if (W <= 0) return null;
             return Color.FromRgb((byte)(sr[best] / W), (byte)(sg[best] / W), (byte)(sb[best] / W));
+        }
+
+        // Ekranı dolduracak şekilde kırpılmış duvar kâğıdının en üst şeridi (menü çubuğunun arkası) koyu mu
+        public static bool? TopIsDark(string path)
+        {
+            var bi = new BitmapImage();
+            bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.DecodePixelWidth = 240; bi.UriSource = new Uri(path); bi.EndInit(); bi.Freeze();
+            var src = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+            int w = src.PixelWidth, h = src.PixelHeight;
+            if (w < 2 || h < 2) return null;
+            var px = new byte[w * h * 4];
+            src.CopyPixels(px, w * 4, 0);
+            double sa = SystemParameters.PrimaryScreenWidth / SystemParameters.PrimaryScreenHeight, ia = (double)w / h;
+            int x0 = 0, x1 = w, y0 = 0; double visH = h;
+            if (ia > sa) { int vw = (int)(h * sa); x0 = (w - vw) / 2; x1 = x0 + vw; }   // geniş resim: yanlardan kırpılır
+            else { visH = w / sa; y0 = (int)((h - visH) / 2); }                         // uzun resim: üstten ve alttan kırpılır
+            int y1 = Math.Min(h, y0 + Math.Max(1, (int)(visH * 0.035)));
+            double sum = 0; int n = 0;
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int i = (y * w + x) * 4;
+                    sum += (0.2126 * px[i + 2] + 0.7152 * px[i + 1] + 0.0722 * px[i]) / 255; n++;
+                }
+            if (n == 0) return null;
+            return sum / n < 0.55;
         }
 
         public static void ToHsv(Color c, out double h, out double s, out double v)

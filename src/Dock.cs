@@ -110,6 +110,17 @@ namespace Frost
         public bool focusDimBlur { get; set; }
         public bool focusDimWithTimer { get; set; }   // odak zamanlayıcısı çalışırken karart
         public bool focusDimHotkey { get; set; }      // Ctrl+Alt+Shift+F
+        public bool screenCorners { get; set; }       // ekranın köşeleri yuvarlak
+        public int screenCornerRadius { get; set; }
+        public bool menuBarWallpaper { get; set; }    // menü çubuğu duvar kâğıdına göre açık/koyu
+        public bool panelMotion { get; set; }         // panellerde yaylanarak açılış
+        public bool startupGreeting { get; set; }     // oturum açılınca "merhaba"
+        public string liveWallpaper { get; set; }     // off | aurora | drift
+        public bool liveWallpaperBattery { get; set; }   // pilde hareketli duvar kâğıdını durdur
+        public bool widgetReminders { get; set; }
+        public bool widgetDevices { get; set; }       // pil ve bağlı Bluetooth cihazları
+        public List<ThemePack> themePacks { get; set; }   // kullanıcının kaydettiği paketler
+        public ThemePack themeBefore { get; set; }    // ilk paket uygulanmadan önceki görünüm
         public bool calendarPanel { get; set; }       // saate tıklayınca takvim paneli
         public bool appVolumes { get; set; }          // Kontrol Merkezi'nde uygulama başına ses
         public bool spotlightBookmarks { get; set; }
@@ -164,6 +175,8 @@ namespace Frost
             desktopRules = new List<DesktopRule>();
             minimizeAnim = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
+            screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
+            screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
@@ -984,6 +997,10 @@ namespace Frost
             try { wallpaper = new DynamicWallpaper(this); wallpaper.Apply(false); } catch (Exception wEx) { Log("Dinamik duvar kâğıdı: " + wEx.Message); }
             Accent.Enabled = cfg.accentWallpaper;
             Accent.Refresh(this, OnAccentChanged);
+            FrostPanel.MotionEnabled = cfg.panelMotion;
+            if (cfg.screenCorners) SetScreenCorners(true);
+            if ((cfg.liveWallpaper ?? "off") != "off") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetLiveWallpaper(cfg.liveWallpaper)));
+            if (cfg.startupGreeting && StartupAction == null && GreetingWindow.ShouldShowAtStartup()) ShowGreeting(null);
             try { minimizeFx = new MinimizeEffect(this); if (cfg.minimizeAnim) minimizeFx.Enable(); } catch (Exception mEx) { Log("Küçültme animasyonu: " + mEx.Message); }
             if (cfg.focusDim) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetFocusDim(true)));
             try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
@@ -1119,11 +1136,13 @@ namespace Frost
             try { if (minimizeFx != null) minimizeFx.Disable(); } catch { }   // Windows'un kendi animasyonu geri gelir
             try { if (dim != null) { dim.Disable(); dim.Close(); } } catch { }
             try { if (cfg.windowsAccent) WindowsAccent.Restore(); } catch { }
+            try { corners.Disable(); } catch { }
+            try { if (live != null) { live.Stop(); live = null; } } catch { }
         }
 
         void OnDisplayChanged(object s, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(() => { Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); }));
+            Dispatcher.BeginInvoke(new Action(() => { Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); corners.Reposition(); if (live != null && live.NeedsRebuild) SetLiveWallpaper(cfg.liveWallpaper); }));
         }
 
         void OnPrefChanged(object s, UserPreferenceChangedEventArgs e)
@@ -1156,6 +1175,7 @@ namespace Frost
             }
             if (stacks != null) stacks.Watch(fg);
             if (groups != null) groups.Watch(fg);
+            if (corners.On && ++cornersTop % 5 == 0) corners.Tick(fsActive);
             if (corner != null)
             {
                 corner.Watch(fg);
@@ -1164,7 +1184,9 @@ namespace Frost
         }
 
         CornerWindow corner;
-        int cornerTop;
+        int cornerTop, cornersTop;
+        readonly ScreenCorners corners = new ScreenCorners();
+        LiveWallpaper live;
         DesktopStacks stacks;
         SpotlightWindow spotlight;
         FolderStackWindow folderStack;
@@ -1193,6 +1215,39 @@ namespace Frost
             cfg.minimizeAnim = on; SaveConfig();
             if (minimizeFx == null) return;
             if (on) minimizeFx.Enable(); else minimizeFx.Disable();
+        }
+
+        public void OnLiveAccent() { OnAccentChanged(); }
+
+        // ---------------------------------------------------------- ekran havası
+        public void SetScreenCorners(bool on)
+        {
+            if (cfg.screenCorners != on) { cfg.screenCorners = on; SaveConfig(); }
+            try { if (on) corners.Enable(cfg.screenCornerRadius); else corners.Disable(); } catch (Exception ex) { Log("Ekran köşeleri: " + ex.Message); }
+        }
+
+        public void SetScreenCornerRadius(int r) { cfg.screenCornerRadius = r; SaveConfig(); if (cfg.screenCorners) corners.Enable(r); }
+
+        public void SetMenuBarWallpaper(bool on) { cfg.menuBarWallpaper = on; SaveConfig(); if (menubar != null) menubar.ApplyTheme(); }
+
+        public void SetPanelMotion(bool on) { cfg.panelMotion = on; SaveConfig(); FrostPanel.MotionEnabled = on; }
+
+        public bool LiveWallpaperEmbedded { get { return live != null && live.Embedded; } }
+
+        public void SetLiveWallpaper(string kind)
+        {
+            kind = kind ?? "off";
+            if (cfg.liveWallpaper != kind) { cfg.liveWallpaper = kind; SaveConfig(); }
+            if (live != null) { live.Stop(); live = null; }
+            if (kind == "off") { OnAccentChanged(); return; }
+            try { live = new LiveWallpaper(this, kind); live.Start(); if (!live.Embedded) Log("Canlı duvar kâğıdı masaüstüne yerleşemedi"); }
+            catch (Exception ex) { Log("Canlı duvar kâğıdı: " + ex); live = null; }
+            if (kind == "drift") OnAccentChanged();
+        }
+
+        public void ShowGreeting(Rect? bounds)
+        {
+            try { new GreetingWindow(bounds).Show(); } catch (Exception ex) { Log("Karşılama: " + ex.Message); }
         }
 
         void OnAccentChanged()
@@ -1450,7 +1505,22 @@ namespace Frost
                     }
                     catch (Exception ex) { Log("Simge testi: " + ex.Message); }
                     break;
-                case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false)); break;
+                case 27: Log("Vurgu rengi: " + Accent.Hex(true) + " / " + Accent.Hex(false) + ", menü çubuğu koyu: " + Accent.TopDark); break;
+                case 34: OpenSettings("appearance"); break;
+                case 35: if (widgets != null) widgets.RenderTest(System.IO.Path.Combine(Dir, "widgets-test.png")); break;
+                case 29:   // test: karşılamayı test-query.txt'deki dikdörtgende (x,y,w,h) önizle
+                    try { var q = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Split(','); ShowGreeting(new Rect(double.Parse(q[0]), double.Parse(q[1]), double.Parse(q[2]), double.Parse(q[3]))); } catch (Exception ex) { Log("Karşılama testi: " + ex.Message); }
+                    break;
+                case 30: corners.AllowCapture(); Log("Köşeler: " + corners.On); break;
+                case 31:   // test: hareketli duvar kâğıdı (test-query.txt: off | aurora | drift)
+                    try { SetLiveWallpaper(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()); Log("Canlı duvar kâğıdı: " + (cfg.liveWallpaper) + " yerleşti=" + LiveWallpaperEmbedded + " vurgu=" + Accent.Hex(true) + " üst koyu=" + Accent.TopDark); } catch (Exception ex) { Log("Canlı testi: " + ex.Message); }
+                    break;
+                case 32:
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { foreach (var d in BtDevices.Connected()) Log("BT: " + d.name + " pil=" + d.battery); Log("BT taraması bitti"); } catch (Exception ex) { Log("BT: " + ex); } });
+                    break;
+                case 33:   // test: tema paketi uygula (test-query.txt: kimlik ya da "revert")
+                    try { string id = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); if (id == "revert") ThemePacks.Revert(this); else ThemePacks.Apply(this, ThemePacks.All(cfg).First(x => x.id == id)); } catch (Exception ex) { Log("Tema testi: " + ex.Message); }
+                    break;
                 case 17: if (screensaver != null) screensaver.TestShow(); break;
                 case 18: if (screensaver != null) screensaver.Close(); break;
                 case 19: if (battery != null) { battery.Check(19, false); } break;

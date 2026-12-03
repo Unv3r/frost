@@ -94,12 +94,81 @@ namespace Frost
             shownAt = DateTime.Now;
             DockWindow.ForceForeground(hwnd);
             Activate();
-            frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
+            hiding = false;
+            if (Motion)
+            {
+                // menü çubuğundan açılanlar üst kenardan, ortadakiler biraz yukarıdan büyür
+                origin = new Point(0.5, Top < 80 ? 0 : 0.3);
+                Animate(true, null);
+            }
+            else frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
             OnShown();
         }
 
-        public virtual void HidePanel() { if (IsVisible) Hide(); OnHidden(); }
-        public void Toggle(double x, double y) { if (IsVisible) HidePanel(); else ShowAt(x, y); }
+        public virtual void HidePanel() { HideThen(null); }
+
+        // Kapanış animasyonundan sonra gizler; ardından then çalışır
+        protected void HideThen(Action then)
+        {
+            if (!IsVisible || !Motion) { if (IsVisible) Hide(); OnHidden(); if (then != null) then(); return; }
+            if (hiding) return;
+            hiding = true;
+            Animate(false, () => { if (!hiding) return; hiding = false; Hide(); OnHidden(); if (then != null) then(); });
+        }
+
+        // ---------------------------------------------------------- yumuşak açılış / kapanış
+        // Pencere bölgesi (region) içerikle birlikte büyür, böylece buzlu cam zemin de büyüyormuş gibi görünür.
+        // Açılışta hafif yaylanma (sönümlü salınım), kapanışta kısa bir küçülerek solma.
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
+        public static bool MotionEnabled = true;
+        bool Motion { get { return MotionEnabled && SystemParameters.ClientAreaAnimation && hwnd != IntPtr.Zero; } }
+        bool hiding;
+        Point origin = new Point(0.5, 0);
+        EventHandler motionTick;
+        readonly ScaleTransform motionScale = new ScaleTransform(1, 1);
+
+        void Animate(bool show, Action done)
+        {
+            if (motionTick != null) { CompositionTarget.Rendering -= motionTick; motionTick = null; }
+            frame.BeginAnimation(OpacityProperty, null);
+            frame.RenderTransform = motionScale;
+            frame.RenderTransformOrigin = origin;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double dur = show ? 380 : 130, s0 = show ? 0.9 : 1, s1 = show ? 1 : 0.95;
+            var ps = PresentationSource.FromVisual(this);
+            double dpi = ps != null && ps.CompositionTarget != null ? ps.CompositionTarget.TransformToDevice.M11 : 1;
+            Action<double> apply = p =>
+            {
+                double s, o;
+                if (show) { s = s0 + (s1 - s0) * (1 - Math.Exp(-7 * p) * Math.Cos(9 * p)); o = Math.Min(1, p * 4); }
+                else { double e = p * p; s = s0 + (s1 - s0) * e; o = 1 - e; }
+                motionScale.ScaleX = motionScale.ScaleY = s;
+                frame.Opacity = o;
+                double w = ActualWidth * dpi, h = ActualHeight * dpi;
+                if (s >= 1 || w <= 0) { SetWindowRgn(hwnd, IntPtr.Zero, true); return; }
+                double ox = w * origin.X, oy = h * origin.Y;
+                int r = (int)(24 * dpi * s);
+                SetWindowRgn(hwnd, CreateRoundRectRgn((int)(ox - ox * s), (int)(oy - oy * s), (int)(ox + (w - ox) * s) + 1, (int)(oy + (h - oy) * s) + 1, r, r), true);
+            };
+            apply(0);
+            motionTick = (s, e) =>
+            {
+                double p = Math.Min(1, sw.Elapsed.TotalMilliseconds / dur);
+                apply(p);
+                if (p >= 1)
+                {
+                    CompositionTarget.Rendering -= motionTick; motionTick = null;
+                    motionScale.ScaleX = motionScale.ScaleY = 1;
+                    if (show) { frame.Opacity = 1; SetWindowRgn(hwnd, IntPtr.Zero, true); }
+                    if (done != null) done();
+                    if (!show) { frame.Opacity = 1; SetWindowRgn(hwnd, IntPtr.Zero, false); }
+                }
+            };
+            CompositionTarget.Rendering += motionTick;
+        }
+        public bool IsOpen { get { return IsVisible && !hiding; } }
+        public void Toggle(double x, double y) { if (IsOpen) HidePanel(); else ShowAt(x, y); }
 
         protected virtual void OnBeforeShow() { }
         protected virtual void OnShown() { }

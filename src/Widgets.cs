@@ -74,7 +74,8 @@ namespace Frost
             secTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             secTimer.Tick += (s, e) => TickClock();
             sysTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            sysTimer.Tick += (s, e) => TickSystem();
+            sysTimer.Tick += (s, e) => { TickSystem(); TickPower(false); };
+            Reminders.Changed += OnRemindersChanged;
             mediaTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             mediaTimer.Tick += (s, e) => TickMedia();
             weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
@@ -146,10 +147,30 @@ namespace Frost
         {
             secTimer.Stop(); sysTimer.Stop(); mediaTimer.Stop(); weatherTimer.Stop();
             if (noteSave.IsEnabled) { noteSave.Stop(); SaveNotes(); }
+            Reminders.Changed -= OnRemindersChanged;
             Close();
         }
 
         public void ApplyTheme() { Rebuild(); }
+
+        // Test: widget sütununu koyu bir zemin üzerine çizip PNG olarak kaydeder
+        public void RenderTest(string path)
+        {
+            try
+            {
+                int w = (int)Math.Ceiling(column.ActualWidth) + 20, h = (int)Math.Ceiling(column.ActualHeight) + 20;
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x14, 0x2A, 0x5C)), null, new Rect(0, 0, w, h));
+                    dc.DrawRectangle(new VisualBrush(column), null, new Rect(10, 10, column.ActualWidth, column.ActualHeight));
+                }
+                var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); rtb.Render(dv);
+                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
+                using (var fs = File.Create(path)) enc.Save(fs);
+            }
+            catch (Exception ex) { DockWindow.Log("Widget testi: " + ex.Message); }
+        }
 
         public void Rebuild()
         {
@@ -161,13 +182,15 @@ namespace Frost
             accent = B(Accent.Hex(dark));
             track = B(dark ? "#26FFFFFF" : "#1A000000");
             column.Children.Clear();
-            clockText = null; weatherBox = null; sysBox = null; mediaCard = null; notesBox = null;
+            clockText = null; weatherBox = null; sysBox = null; mediaCard = null; notesBox = null; remBox = null; powerCard = null;
             if (Cfg.widgetClock) column.Children.Add(Card(BuildClock()));
             if (Cfg.widgetWeather) column.Children.Add(Card(BuildWeather()));
             if (Cfg.widgetSystem) column.Children.Add(Card(BuildSystem()));
             if (Cfg.widgetMedia) { mediaCard = Card(BuildMedia()); mediaCard.Visibility = Visibility.Collapsed; column.Children.Add(mediaCard); lastMediaKey = null; }
+            if (Cfg.widgetReminders) column.Children.Add(Card(BuildReminders()));
+            if (Cfg.widgetDevices) { powerCard = Card(BuildPower()); column.Children.Add(powerCard); }
             if (Cfg.widgetNotes) column.Children.Add(Card(BuildNotes()));
-            TickClock(); TickSystem(); TickMedia();
+            TickClock(); TickSystem(); TickMedia(); TickPower(true);
             if (Cfg.widgetWeather) { if (weather != null) ShowWeather(weather); else LoadWeather(); }
         }
 
@@ -711,6 +734,188 @@ namespace Frost
         // ---------------------------------------------------------- notlar
         TextBox notesBox;
         static string NotesPath { get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frost", "notes.txt"); } }
+
+        // ---------------------------------------------------------- hatırlatıcılar
+        StackPanel remBox, remList;
+        TextBlock remHint;
+
+        void OnRemindersChanged() { Dispatcher.BeginInvoke(new Action(FillReminders)); }
+
+        UIElement BuildReminders()
+        {
+            remBox = new StackPanel();
+            remBox.Children.Add(Caption(L.T("Hatırlatıcılar", "Reminders")));
+            remList = new StackPanel();
+            remBox.Children.Add(remList);
+            var input = new TextBox
+            {
+                FontSize = 13, FontFamily = UiFont, Foreground = fg, CaretBrush = fg, Background = track, BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), SelectionBrush = accent
+            };
+            var ph = T(L.T("Ekle: 15:30 toplantı, 10 dk çay…", "Add: 3:30pm meeting, 10 min tea…"), 13, fg2, FontWeights.Normal);
+            ph.Margin = new Thickness(12, 6, 0, 0); ph.IsHitTestVisible = false; ph.VerticalAlignment = VerticalAlignment.Center;
+            var g = new Grid();
+            g.Children.Add(new Border { CornerRadius = new CornerRadius(9), Background = track, Margin = new Thickness(0, 6, 0, 0) });
+            input.Background = Brushes.Transparent;
+            g.Children.Add(input); g.Children.Add(ph);
+            input.TextChanged += (s, e) => { ph.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; remHint.Visibility = Visibility.Collapsed; };
+            input.KeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                DateTime when; string text;
+                if (Reminders.Parse(input.Text, out when, out text) && when > DateTime.Now) { Reminders.Add(when, string.IsNullOrWhiteSpace(text) ? L.T("Hatırlatıcı", "Reminder") : text); input.Text = ""; }
+                else remHint.Visibility = Visibility.Visible;
+            };
+            remBox.Children.Add(g);
+            remHint = T(L.T("Zaman anlaşılamadı. Örnek: \"yarın 9:00 spor\", \"45 dk fırın\"", "Couldn't read the time. Try \"tomorrow 9am gym\", \"in 45 min oven\""), 11.5, fg2, FontWeights.Normal);
+            remHint.TextWrapping = TextWrapping.Wrap; remHint.Margin = new Thickness(2, 6, 0, 0); remHint.Visibility = Visibility.Collapsed;
+            remBox.Children.Add(remHint);
+            FillReminders();
+            return remBox;
+        }
+
+        void FillReminders()
+        {
+            if (remList == null || remBox == null) return;
+            remList.Children.Clear();
+            var all = Reminders.All;
+            if (all.Count == 0) { var e = T(L.T("Yaklaşan hatırlatıcı yok", "No upcoming reminders"), 13, fg2, FontWeights.Normal); e.Margin = new Thickness(0, 0, 0, 2); remList.Children.Add(e); return; }
+            foreach (var r in all.Take(4))
+            {
+                var rem = r;
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 6), Background = Brushes.Transparent };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var dot = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderBrush = accent, BorderThickness = new Thickness(1.6), Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = L.T("Tamamlandı", "Done") };
+                dot.MouseEnter += (s, e) => dot.Background = accent;
+                dot.MouseLeave += (s, e) => dot.Background = Brushes.Transparent;
+                dot.MouseLeftButtonUp += (s, e) => { e.Handled = true; Reminders.Remove(rem.id); };
+                var sp = new StackPanel();
+                sp.Children.Add(T(rem.text, 13.5, fg, FontWeights.Medium));
+                var when = T(Reminders.Describe(rem.when), 12, rem.when - DateTime.Now < TimeSpan.FromMinutes(30) ? accent : fg2, FontWeights.Normal);
+                sp.Children.Add(when);
+                Grid.SetColumn(sp, 1);
+                row.Children.Add(dot); row.Children.Add(sp);
+                remList.Children.Add(row);
+            }
+            if (all.Count > 4) remList.Children.Add(T(string.Format(L.T("+{0} daha", "+{0} more"), all.Count - 4), 12, fg2, FontWeights.Normal));
+        }
+
+        // ---------------------------------------------------------- pil ve bağlı cihazlar
+        Border powerCard;
+        StackPanel powerBox, devList;
+        TextBlock batPct, batInfo, batGlyph;
+        Border batFill; Grid batBar;
+        DateTime devScanAt = DateTime.MinValue;
+        bool devScanning;
+
+        UIElement BuildPower()
+        {
+            powerBox = new StackPanel();
+            powerBox.Children.Add(Caption(L.T("Pil ve cihazlar", "Battery and devices")));
+            var top = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            batGlyph = new TextBlock { FontFamily = IconFont, FontSize = 22, Foreground = fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Text = "\uE7F8" };
+            top.Children.Add(batGlyph);
+            var sp = new StackPanel(); Grid.SetColumn(sp, 1);
+            var line = new Grid();
+            line.Children.Add(T(L.T("Bu bilgisayar", "This computer"), 13.5, fg, FontWeights.Medium));
+            batPct = T("", 13.5, fg, FontWeights.SemiBold); batPct.HorizontalAlignment = HorizontalAlignment.Right;
+            line.Children.Add(batPct);
+            sp.Children.Add(line);
+            batBar = new Grid { Height = 6, Margin = new Thickness(0, 5, 0, 4) };
+            batBar.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = track });
+            batFill = new Border { CornerRadius = new CornerRadius(3), Background = accent, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+            batBar.Children.Add(batFill);
+            sp.Children.Add(batBar);
+            batInfo = T("", 12, fg2, FontWeights.Normal);
+            sp.Children.Add(batInfo);
+            top.Children.Add(sp);
+            powerBox.Children.Add(top);
+            devList = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            powerBox.Children.Add(devList);
+            if (lastDevices != null) ShowDevices(lastDevices);
+            return powerBox;
+        }
+
+        List<BtDevice> lastDevices;
+
+        void TickPower(bool force)
+        {
+            if (powerBox == null) return;
+            SYSTEM_POWER_STATUS ps;
+            bool hasBat = MB.GetSystemPowerStatus(out ps) && ps.BatteryFlag != 128 && ps.BatteryFlag != 255 && ps.BatteryLifePercent <= 100;
+            var rowVis = hasBat ? Visibility.Visible : Visibility.Collapsed;
+            ((FrameworkElement)batGlyph.Parent).Visibility = rowVis;
+            if (hasBat)
+            {
+                int p = ps.BatteryLifePercent;
+                bool ac = ps.ACLineStatus == 1;
+                batPct.Text = "%" + p;
+                if (L.En) batPct.Text = p + "%";
+                batGlyph.Text = ac ? "\uE83E" : "\uE7F8";
+                double w = batBar.ActualWidth > 0 ? batBar.ActualWidth : W - 8 - 32 - 34;
+                batFill.Width = Math.Max(4, w * p / 100.0);
+                batFill.Background = !ac && p <= 20 ? B("#FFFF453A") : accent;
+                string info;
+                if (ac) info = p >= 100 ? L.T("Dolu, prize takılı", "Full, plugged in") : L.T("Şarj oluyor", "Charging");
+                else if (ps.BatteryLifeTime > 0) { var t = TimeSpan.FromSeconds(ps.BatteryLifeTime); info = t.TotalHours >= 1 ? string.Format(L.T("{0} sa {1} dk kaldı", "{0} h {1} min left"), (int)t.TotalHours, t.Minutes) : string.Format(L.T("{0} dk kaldı", "{0} min left"), t.Minutes); }
+                else info = L.T("Pilde", "On battery");
+                batInfo.Text = info;
+            }
+            if ((force && lastDevices == null) || (DateTime.Now - devScanAt).TotalSeconds > 45) ScanDevices();
+            UpdatePowerVisibility(hasBat);
+        }
+
+        void UpdatePowerVisibility(bool hasBat)
+        {
+            if (powerCard == null) return;
+            bool any = hasBat || (lastDevices != null && lastDevices.Count > 0);
+            powerCard.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void ScanDevices()
+        {
+            if (devScanning) return;
+            devScanning = true; devScanAt = DateTime.Now;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                List<BtDevice> list = null;
+                try { list = BtDevices.Connected(); } catch (Exception ex) { DockWindow.Log("Bluetooth cihazları okunamadı: " + ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    devScanning = false;
+                    if (list == null) return;
+                    lastDevices = list;
+                    ShowDevices(list);
+                    SYSTEM_POWER_STATUS ps;
+                    UpdatePowerVisibility(MB.GetSystemPowerStatus(out ps) && ps.BatteryFlag != 128 && ps.BatteryFlag != 255);
+                }));
+            });
+        }
+
+        void ShowDevices(List<BtDevice> list)
+        {
+            if (devList == null) return;
+            devList.Children.Clear();
+            foreach (var d in list.Take(5))
+            {
+                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var g = new TextBlock { FontFamily = IconFont, FontSize = 18, Foreground = fg, Text = BtDevices.Glyph(d.name), Width = 22, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var n = T(d.name, 13, fg, FontWeights.Normal); n.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(n, 1);
+                var v = T(d.battery >= 0 ? (L.En ? d.battery + "%" : "%" + d.battery) : L.T("Bağlı", "Connected"), 12.5, d.battery >= 0 && d.battery <= 20 ? B("#FFFF453A") : fg2, FontWeights.Normal);
+                v.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(v, 2);
+                row.Children.Add(g); row.Children.Add(n); row.Children.Add(v);
+                devList.Children.Add(row);
+            }
+            devList.Visibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         UIElement BuildNotes()
         {

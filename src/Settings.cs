@@ -445,12 +445,32 @@ namespace Frost
                         dock.SetTheme(k);
                         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build));   // pencere de yeni temaya geçsin
                     })));
+            ThemePackSection();
             Section(L.T("Renkler", "Colors"));
             Group(
                 Row(L.T("Vurgu rengi duvar kâğıdından", "Accent color from the wallpaper"), L.T("Duvar kâğıdının baskın rengi bulunur; seçimler, düğmeler, menüler ve Dock'un cam tonu bu renge uyar. Duvar kâğıdı değişince renk de değişir.", "The wallpaper's main color is found; selections, buttons, menus and the Dock's glass tint follow it, and change when the wallpaper changes."),
                     Switch(Cfg.accentWallpaper, on => { dock.SetAccentWallpaper(on); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build)); })),
                 Row(L.T("Windows'un vurgu rengi de uysun", "Match Windows' accent color too"), L.T("Başlat menüsü, Windows ayarları ve seçim renkleri de aynı renge geçer. Kapatınca ya da Frost kapanınca eski renk geri gelir.", "The Start menu, Windows Settings and selections switch to the same color. Turning this off or quitting Frost brings the old color back."),
-                    Switch(Cfg.windowsAccent, on => dock.SetWindowsAccent(on))));
+                    Switch(Cfg.windowsAccent, on => dock.SetWindowsAccent(on))),
+                Row(L.T("Menü çubuğu duvar kâğıdına uysun", "Menu bar matches the wallpaper"), L.T("Duvar kâğıdının üst kısmı açıksa menü çubuğu açık ve yazılar koyu, koyuysa menü çubuğu koyu ve yazılar açık olur. Kapalıyken temayı izler.", "If the top of the wallpaper is bright the menu bar is light with dark text, if it's dark the bar is dark with light text. When off it follows the theme."),
+                    Switch(Cfg.menuBarWallpaper, on => dock.SetMenuBarWallpaper(on))));
+            Section(L.T("Ekran", "Screen"));
+            string rad = Cfg.screenCornerRadius <= 8 ? "8" : Cfg.screenCornerRadius <= 12 ? "12" : Cfg.screenCornerRadius <= 16 ? "16" : "20";
+            Group(
+                Row(L.T("Yuvarlak ekran köşeleri", "Rounded screen corners"), L.T("Ekranın dört köşesi yumuşakça yuvarlanır. Tıklamaları engellemez, ekran görüntülerine girmez, tam ekran oyun ve videolarda gizlenir.", "The four corners of the screen are softly rounded. They never block clicks, stay out of screenshots and hide in full-screen games and videos."),
+                    Switch(Cfg.screenCorners, on => dock.SetScreenCorners(on))),
+                Row(L.T("Köşe yarıçapı", "Corner radius"), null,
+                    Segmented(new[] { L.T("Küçük", "Small"), L.T("Orta", "Medium"), L.T("Büyük", "Large"), L.T("Çok büyük", "Extra large") }, new[] { "8", "12", "16", "20" }, rad, k => dock.SetScreenCornerRadius(int.Parse(k)))),
+                Row(L.T("Panellerde yumuşak geçişler", "Smooth panel transitions"), L.T("Spotlight, Kontrol Merkezi, takvim ve diğer paneller hafifçe yaylanarak büyür, kapanırken küçülerek kaybolur. Windows'ta animasyonlar kapalıysa çalışmaz.", "Spotlight, Control Center, the calendar and other panels grow with a light spring and shrink away when closed. Off if animations are turned off in Windows."),
+                    Switch(Cfg.panelMotion, on => dock.SetPanelMotion(on))),
+                Row(L.T("Açılış karşılaması", "Startup greeting"), L.T("Oturum açınca bulanık duvar kâğıdının üzerinde el yazısıyla \"merhaba\" yazar, sonra masaüstü açılır. Tıklayınca ya da bir tuşa basınca hemen geçer.", "When you sign in, \"hello\" is written by hand over the blurred wallpaper, then the desktop opens. Click or press a key to skip."),
+                    SwitchAndButton(Cfg.startupGreeting, on => { Cfg.startupGreeting = on; dock.SaveSettings(); }, L.T("Önizle", "Preview"), () => dock.ShowGreeting(null))));
+            Section(L.T("Hareketli duvar kâğıdı", "Animated wallpaper"));
+            Group(
+                Row(L.T("Hareket", "Motion"), L.T("Kutup ışıkları: gün boyunca renk değiştiren (şafakta pembe, gündüz mavi, akşam turuncu, gece mor), yavaşça akan renk bulutları. Süzülen: şu anki duvar kâğıdın çok yavaşça yakınlaşıp kayar. Masaüstü simgelerinin arkasında durur.", "Aurora: slowly flowing clouds of color that change through the day (pink at dawn, blue by day, orange at dusk, purple at night). Drift: your current wallpaper slowly zooms and pans. Sits behind the desktop icons."),
+                    Segmented(new[] { L.T("Kapalı", "Off"), L.T("Kutup ışıkları", "Aurora"), L.T("Süzülen", "Drift") }, new[] { "off", "aurora", "drift" }, Cfg.liveWallpaper ?? "off", k => { dock.SetLiveWallpaper(k); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build)); })),
+                Row(L.T("Pilde durdur", "Pause on battery"), L.T("Prize takılı değilken hareket durur. Bir pencere ekranı kapladığında ya da tam ekrandayken her zaman durur.", "Motion stops when not plugged in. It always stops while a window covers the screen or something is full screen."),
+                    Switch(Cfg.liveWallpaperBattery, on => { Cfg.liveWallpaperBattery = on; dock.SaveSettings(); })));
             Section(L.T("Masaüstü"));
             Group(
                 Row(L.T("Masaüstü Yığınları"), L.T("Masaüstündeki dosyalar türlerine göre düzenli yığınlarda durur; tıklayınca içleri açılır. Dosyalar taşınmaz, kapatınca eski masaüstü simgeleri geri gelir."),
@@ -479,6 +499,10 @@ namespace Frost
                     Switch(Cfg.widgetSystem, on => { Cfg.widgetSystem = on; dock.RefreshWidgets(); })),
                 Row(L.T("Medya kontrolü"), L.T("Çalan şarkı ya da video (Spotify, YouTube, Stremio…); bir şey çalmıyorsa gizlenir"),
                     Switch(Cfg.widgetMedia, on => { Cfg.widgetMedia = on; dock.RefreshWidgets(); })),
+                Row(L.T("Hatırlatıcılar", "Reminders"), L.T("Yaklaşan hatırlatıcılar; alttaki kutuya \"15:30 toplantı\" ya da \"10 dk çay\" yazıp Enter'a basarak yenisini ekle. Daireye tıklayınca tamamlanır.", "Upcoming reminders; type \"3:30pm meeting\" or \"in 10 min tea\" in the box and press Enter to add one. Click the circle to complete it."),
+                    Switch(Cfg.widgetReminders, on => { Cfg.widgetReminders = on; dock.RefreshWidgets(); })),
+                Row(L.T("Pil ve cihazlar", "Battery and devices"), L.T("Bilgisayarın pili ve bağlı Bluetooth cihazları (kulaklık, fare, klavye); destekleyenlerde pil yüzdesiyle. Windows'un aygıt bilgisinden okunur.", "This computer's battery and connected Bluetooth devices (headphones, mouse, keyboard), with battery level where supported. Read from Windows' device information."),
+                    Switch(Cfg.widgetDevices, on => { Cfg.widgetDevices = on; dock.RefreshWidgets(); })),
                 Row(L.T("Notlar"), L.T("Yazdıkların bu bilgisayarda saklanır"),
                     Switch(Cfg.widgetNotes, on => { Cfg.widgetNotes = on; dock.RefreshWidgets(); })));
             WallpaperSection();
@@ -580,6 +604,91 @@ namespace Frost
                 Text = L.T("Frost · Windows için macOS tarzı arayüz\nHiçbir şey indirmeden, Windows'un kendi .NET bileşenleriyle derlendi.", "Frost · a macOS-style interface for Windows\nBuilt with Windows' own .NET components; nothing to download."),
                 Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
             });
+        }
+
+        FrameworkElement SwitchAndButton(bool on, Action<bool> changed, string text, Action click)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            var b = Button(text, click); b.Margin = new Thickness(0, 0, 10, 0); b.VerticalAlignment = VerticalAlignment.Center;
+            sp.Children.Add(b);
+            sp.Children.Add(Switch(on, changed));
+            return sp;
+        }
+
+        void ThemePackSection()
+        {
+            Section(L.T("Tema paketleri", "Theme packs"));
+            var wrap = new WrapPanel { Margin = new Thickness(10, 12, 4, 6) };
+            foreach (var pk in ThemePacks.All(Cfg))
+            {
+                var pack = pk;
+                bool sel = ThemePacks.Matches(Cfg, pack);
+                var card = new StackPanel { Width = 104, Margin = new Thickness(0, 0, 12, 10), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+                var prev = new Border { Height = 64, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(sel ? 2.5 : 1), BorderBrush = sel ? accent : groupBorder, ClipToBounds = true, Background = PackPreview(pack) };
+                var inner = new Grid();
+                // küçük menü çubuğu ve Dock çizimi
+                bool pd = pack.theme == "dark" || (pack.theme == "auto" && dock.IsDark);
+                inner.Children.Add(new Border { Height = 7, VerticalAlignment = VerticalAlignment.Top, Background = new SolidColorBrush(pd ? Color.FromArgb(150, 30, 30, 32) : Color.FromArgb(170, 246, 246, 248)) });
+                var dk = new Border { Width = 62, Height = 12, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5), Background = new SolidColorBrush(pd ? Color.FromArgb(170, 40, 40, 44) : Color.FromArgb(190, 248, 248, 250)) };
+                var icons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                foreach (var c in new[] { "#FF0A84FF", "#FF30D158", "#FFFF9F0A", "#FFFF375F", "#FFBF5AF2" })
+                    icons.Children.Add(new Border { Width = 8, Height = 8, Margin = new Thickness(1.5, 0, 1.5, 0), CornerRadius = new CornerRadius(pack.iconStyle == "original" ? 4 : 2.2), Background = (Brush)new BrushConverter().ConvertFromString(c) });
+                dk.Child = icons;
+                inner.Children.Add(dk);
+                prev.Child = inner;
+                card.Children.Add(prev);
+                var name = new TextBlock { Text = pack.Title, FontSize = 12.5, FontFamily = UiFont, Foreground = sel ? accent : fg, FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+                card.Children.Add(name);
+                card.MouseLeftButtonUp += (s, e) => { ThemePacks.Apply(dock, pack); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build)); };
+                if (pack.id != null && pack.id.StartsWith("custom-"))
+                {
+                    var cm = new ContextMenu { Style = (Style)dock.MenuRes["DockMenu"] };
+                    var del = new MenuItem { Header = L.T("Paketi sil", "Delete pack"), Style = (Style)dock.MenuRes["DockMenuItem"] };
+                    del.Click += (s, e) => { Cfg.themePacks.RemoveAll(x => x.id == pack.id); dock.SaveSettings(); ShowPage("appearance"); };
+                    cm.Items.Add(del);
+                    card.ContextMenu = cm;
+                }
+                wrap.Children.Add(card);
+            }
+            var rows = new List<FrameworkElement>();
+            rows.Add(wrap);
+            rows.Add(Row(L.T("Şu anki görünümü paket olarak kaydet", "Save the current look as a pack"), L.T("Duvar kâğıdı, tema, hareketli duvar kâğıdı, Dock simgeleri, cam ve köşeler kaydedilir. Kendi paketini silmek için üzerine sağ tıkla.", "Saves the wallpaper, theme, animated wallpaper, Dock icons, glass and corners. Right-click your own pack to delete it."),
+                Button(L.T("Kaydet…", "Save…"), () => PromptPanel.Ask(dock, L.T("Tema paketi", "Theme pack"), L.T("Paketin adı", "Pack name"), L.T("Benim temam", "My theme"), L.T("Kaydet", "Save"), name =>
+                {
+                    if (string.IsNullOrWhiteSpace(name)) return;
+                    if (Cfg.themePacks == null) Cfg.themePacks = new List<ThemePack>();
+                    var pk = ThemePacks.Capture(Cfg, name.Trim()); pk.wallpaperMode = null;
+                    Cfg.themePacks.Add(pk); dock.SaveSettings(); ShowPage("appearance");
+                }))));
+            if (Cfg.themeBefore != null)
+                rows.Add(Row(L.T("Önceki görünüme dön", "Go back to the previous look"), L.T("İlk tema paketini seçmeden önceki duvar kâğıdı ve ayarlar geri gelir", "Brings back the wallpaper and settings from before you first picked a theme pack"),
+                    Button(L.T("Geri dön", "Go back"), () => { ThemePacks.Revert(dock); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build)); })));
+            Group(rows.ToArray());
+        }
+
+        // Paket önizlemesi: duvar kâğıdının küçük hali ya da hareketli duvar kâğıdının renkleri
+        Brush PackPreview(ThemePack p)
+        {
+            if (p.live == "aurora")
+            {
+                var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+                g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#FF1B1446"), 0));
+                g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#FF5B2C83"), 0.45));
+                g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#FF145E7A"), 0.75));
+                g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#FFE86A92"), 1));
+                return g;
+            }
+            string path = string.IsNullOrEmpty(p.wallpaper) ? DynamicWallpaper.Current() : p.wallpaper;
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+                {
+                    var bi = new System.Windows.Media.Imaging.BitmapImage(); bi.BeginInit(); bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bi.DecodePixelWidth = 200; bi.UriSource = new Uri(path); bi.EndInit(); bi.Freeze();
+                    return new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
+                }
+            }
+            catch { }
+            return groupBg;
         }
 
         void WallpaperSection()

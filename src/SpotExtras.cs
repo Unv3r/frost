@@ -326,7 +326,7 @@ namespace Frost
             return b;
         }
 
-        public override void HidePanel() { base.HidePanel(); Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } })); }
+        public override void HidePanel() { HideThen(() => Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } }))); }
 
         public static void Ask(DockWindow d, string question, string ok, Action yes)
         {

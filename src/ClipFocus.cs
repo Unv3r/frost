@@ -196,7 +196,7 @@ namespace Frost
 
         public void Open()
         {
-            if (IsVisible) { HidePanel(); return; }
+            if (IsOpen) { HidePanel(); return; }
             prevFg = N.GetForegroundWindow();
             ShowAt((SystemParameters.PrimaryScreenWidth - W) / 2, SystemParameters.PrimaryScreenHeight * 0.18);
         }
@@ -394,7 +394,7 @@ namespace Frost
             return b;
         }
 
-        public override void HidePanel() { base.HidePanel(); Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } })); }
+        public override void HidePanel() { HideThen(() => Dispatcher.BeginInvoke(new Action(() => { try { Close(); } catch { } }))); }
 
         public static void Show(DockWindow d, FocusTimer ft, bool wasBreak)
         {

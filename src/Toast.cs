@@ -131,10 +131,13 @@ namespace Frost
             foreach (var r in list) r.when = r.when.ToLocalTime();
         }
 
+        public static event Action Changed;   // liste değişti (widget yenilensin)
+
         static void Save()
         {
             try { Directory.CreateDirectory(DockWindow.Dir); File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(list)); }
             catch (Exception ex) { DockWindow.Log("Hatırlatıcılar kaydedilemedi: " + ex.Message); }
+            var c = Changed; if (c != null) c();
         }
 
         public static void Start(DockWindow d)
