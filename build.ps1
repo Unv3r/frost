@@ -27,7 +27,7 @@ if (-not $winmd) { Write-Host "Windows SDK not found: building without the media
     /out:"$out\Frost.exe" @media `
     /r:"$wpf\PresentationFramework.dll" /r:"$wpf\PresentationCore.dll" /r:"$wpf\WindowsBase.dll" `
     /r:"$fw\System.Xaml.dll" /r:"$fw\System.Web.Extensions.dll" /r:"$fw\Microsoft.CSharp.dll" `
-    /r:"$fw\Microsoft.VisualBasic.dll" /r:"$fw\System.Drawing.dll" /r:System.Core.dll `
+    /r:"$fw\Microsoft.VisualBasic.dll" /r:"$fw\System.Drawing.dll" /r:"$fw\System.Data.dll" /r:"$fw\System.Management.dll" /r:System.Core.dll `
     "$PSScriptRoot\src\*.cs"
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 

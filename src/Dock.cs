@@ -1,4 +1,4 @@
-// Frost - Windows için macOS tarzı Dock (Frost projesi)
+﻿// Frost - Windows için macOS tarzı Dock (Frost projesi)
 // Sadece Windows'un kendi .NET Framework / WPF bileşenleriyle derlenir, dışarıdan hiçbir şey kullanmaz.
 using System;
 using System.Collections.Generic;
@@ -88,6 +88,29 @@ namespace Frost
         public bool stacksHotkey { get; set; }
         public string stacksGroup { get; set; }     // kind | date
         public bool stacksEdgeReveal { get; set; }
+        public bool spotlight { get; set; }
+        public string spotlightHotkey { get; set; }   // alt+space | ctrl+space | ctrl+shift+space
+        public bool controlCenter { get; set; }       // menü çubuğundaki düğme Frost Kontrol Merkezi'ni açar
+        public bool missionHotkey { get; set; }       // Ctrl+Alt+Shift+↑
+        public bool workspaceLaunch { get; set; }     // çalışma alanı açılırken kapalı uygulamaları başlat
+        public bool clipboardHistory { get; set; }    // Ctrl+Alt+V
+        public bool menuFocus { get; set; }           // menü çubuğunda odak zamanlayıcısı
+        public int focusMinutes { get; set; }
+        public bool screenshotHotkeys { get; set; }   // Ctrl+Alt+Shift+3/4/5
+        public string screenshotFolder { get; set; }
+        public string screenshotDest { get; set; }    // folder | desktop | clipboard
+        public bool screenshotClipboard { get; set; }
+        public bool dockFolderStack { get; set; }
+        public string cornerTL { get; set; }          // none | mission | launchpad | spotlight | control | desktop | lock | notifications
+        public string cornerTR { get; set; }
+        public string cornerBL { get; set; }
+        public string wallpaperMode { get; set; }     // off | daynight | folder
+        public string wallpaperDay { get; set; }
+        public string wallpaperNight { get; set; }
+        public string wallpaperFolder { get; set; }
+        public int wallpaperMinutes { get; set; }
+        public bool wallpaperTheme { get; set; }      // gece koyu, gündüz açık tema
+        public string wallpaperOriginal { get; set; }
 
         public DockConfig()
         {
@@ -112,6 +135,9 @@ namespace Frost
             stacksHotkey = true;
             stacksGroup = "kind";
             stacksEdgeReveal = true;
+            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
+            clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
+            dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
             launchpadHotkey = "win";
             iconSize = 54; magnifiedSize = 88; magnification = true; magnifyRange = 3.2;
@@ -922,8 +948,13 @@ namespace Frost
             catch (Exception cnEx) { Log("Köşe algılayıcısı başlatılamadı: " + cnEx.Message); corner = null; }
             SetDesktopStacks(cfg.desktopStacks, false);
             SetWidgets(cfg.widgets, false);
+            try { focus = new FocusTimer(this); } catch (Exception fEx) { Log("Odak zamanlayıcısı: " + fEx.Message); }
+            if (cfg.clipboardHistory) { try { clip = new ClipboardHistory(this); } catch (Exception cEx) { Log("Pano geçmişi: " + cEx.Message); } }
+            try { wallpaper = new DynamicWallpaper(this); wallpaper.Apply(false); } catch (Exception wEx) { Log("Dinamik duvar kâğıdı: " + wEx.Message); }
+            InstallLayoutHotkeys();
             if (StartupAction == "--settings") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(OpenSettings));
             else if (StartupAction == "--launchpad") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ToggleLaunchpad));
+            else if (StartupAction != null && PanelArgs.ContainsKey(StartupAction)) { int pa = PanelArgs[StartupAction]; Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => PanelTest(pa))); }
             StartupAction = null;
         }
 
@@ -937,6 +968,11 @@ namespace Frost
             if (msg == 0x312 && w.ToInt64() == 1 && launchpad != null) { launchpad.Toggle(); handled = true; return IntPtr.Zero; }   // WM_HOTKEY
             if (msg == 0x312 && w.ToInt64() >= 10 && w.ToInt64() < 10 + LayoutKeys.Length) { OnLayoutHotkey((int)w.ToInt64()); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == WidgetsHotkeyId) { if (widgets != null) widgets.ToggleFront(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x8005) { PanelTest(w.ToInt32()); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == SpotlightHotkeyId) { ToggleSpotlight(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == MissionHotkeyId) { ToggleMissionControl(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() == ClipHotkeyId) { ShowClipboard(); handled = true; return IntPtr.Zero; }
+            if (msg == 0x312 && w.ToInt64() >= ShotHotkeyId && w.ToInt64() <= ShotHotkeyId + 2) { StartScreenshot(new[] { "full", "region", "menu" }[w.ToInt32() - ShotHotkeyId]); handled = true; return IntPtr.Zero; }
             if (msg == 0x312 && w.ToInt64() == StacksHotkeyId) { if (stacks != null) stacks.ToggleFront(); handled = true; return IntPtr.Zero; }
             if (msg == abMsg && w.ToInt64() == 1) SetAppBarPos();   // ABN_POSCHANGED
             if (msg == tbCreatedMsg)
@@ -1027,6 +1063,8 @@ namespace Frost
             try { if (groups != null) groups.Shutdown(); } catch { }  // grup kenarlıkları sıfırlanır
             try { if (styler != null) styler.Disable(); } catch { }   // tüm pencereler Windows varsayılanına döner
             try { if (corner != null) corner.Shutdown(); } catch { }  // kenara kaymış pencereler yerine döner
+            try { if (clip != null) clip.Dispose(); } catch { }
+            try { if (wallpaper != null) wallpaper.Shutdown(); } catch { }
             try { if (widgets != null) widgets.Shutdown(); } catch { }  // notlar kaydedilir
             try { if (stacks != null) stacks.Shutdown(); } catch { }  // masaüstü simgeleri geri açılır
         }
@@ -1068,6 +1106,104 @@ namespace Frost
         CornerWindow corner;
         int cornerTop;
         DesktopStacks stacks;
+        SpotlightWindow spotlight;
+        FolderStackWindow folderStack;
+        ControlCenterWindow controlCenter;
+        MissionControlWindow mission;
+        ClipboardHistory clip;
+        ClipboardWindow clipWin;
+        FocusTimer focus;
+        DynamicWallpaper wallpaper;
+        public FocusTimer FocusClock { get { return focus; } }
+        public ClipboardHistory ClipHistory { get { return clip; } }
+
+        public List<LpApp> LaunchpadApps
+        {
+            get
+            {
+                if (launchpad == null) return null;
+                var l = new List<LpApp>();
+                foreach (var a in launchpad.Apps) { if (a.isFolder) l.AddRange(a.children.Where(c => !c.isFolder)); else l.Add(a); }
+                return l;
+            }
+        }
+
+        public void ToggleSpotlight()
+        {
+            try { if (spotlight == null) spotlight = new SpotlightWindow(this); spotlight.Toggle(); }
+            catch (Exception ex) { Log("Spotlight: " + ex); }
+        }
+
+        public void ToggleControlCenter()
+        {
+            try { if (controlCenter == null) controlCenter = new ControlCenterWindow(this); controlCenter.Toggle(); }
+            catch (Exception ex) { Log("Kontrol Merkezi: " + ex); }
+        }
+
+        public void ToggleMissionControl()
+        {
+            try { if (mission == null) mission = new MissionControlWindow(this); mission.Toggle(); }
+            catch (Exception ex) { Log("Görev Kontrolü: " + ex); }
+        }
+
+        public void ShowClipboard()
+        {
+            try
+            {
+                if (clip == null) { Process.Start(new ProcessStartInfo("ms-settings:clipboard") { UseShellExecute = true }); return; }
+                if (clipWin == null) clipWin = new ClipboardWindow(this, clip);
+                clipWin.Open();
+            }
+            catch (Exception ex) { Log("Pano: " + ex); }
+        }
+
+        public void SetClipboardHistory(bool on)
+        {
+            cfg.clipboardHistory = on; SaveConfig();
+            if (on && clip == null) { try { clip = new ClipboardHistory(this); } catch (Exception ex) { Log("Pano geçmişi: " + ex.Message); } }
+            else if (!on && clip != null) { clip.Dispose(); clip = null; if (clipWin != null) { clipWin.Close(); clipWin = null; } }
+            InstallLayoutHotkeys();
+        }
+
+        public void StartScreenshot(string mode) { Screenshots.Start(this, mode); }
+
+        public void SetWallpaper() { if (wallpaper != null) wallpaper.Apply(true); }
+        public DynamicWallpaper Wallpaper { get { return wallpaper; } }
+
+        public void RunCornerAction(string a)
+        {
+            switch (a)
+            {
+                case "mission": ToggleMissionControl(); break;
+                case "launchpad": ToggleLaunchpad(); break;
+                case "spotlight": ToggleSpotlight(); break;
+                case "control": ToggleControlCenter(); break;
+                case "desktop": if (corner != null) corner.ToggleDesktop(); break;
+                case "lock": try { MB.LockWorkStation(); } catch { } break;
+                case "notifications": SendCombo(0x5B, 0x4E); break;
+            }
+        }
+
+        // Ekran test komutları: 0x8005 wParam ile panel açar (1 Spotlight, 2 Kontrol Merkezi, 3 Görev Kontrolü, 4 Pano, 5 ekran görüntüsü araç çubuğu, 6 çalışma alanı kaydet)
+        void PanelTest(int which)
+        {
+            if (Environment.GetEnvironmentVariable("FROST_DEBUG") != null || File.Exists(System.IO.Path.Combine(Dir, "test-query.txt"))) Log("Panel testi: " + which);
+            switch (which)
+            {
+                case 1: ToggleSpotlight(); break;
+                case 2: ToggleControlCenter(); break;
+                case 3: ToggleMissionControl(); break;
+                case 4: ShowClipboard(); break;
+                case 5: StartScreenshot("menu"); break;
+                case 6: Workspaces.SaveWithPrompt(this); break;
+                case 12: if (ShotOverlay.Current != null) ShotOverlay.Current.Close(); break;   // test: ekran görüntüsü katmanını kapat
+                case 13: OpenSettings("tools"); break;
+                case 14: OpenSettings("windows"); break;
+                case 11:   // test: Spotlight'ı test-query.txt içindeki sorguyla aç
+                    try { if (spotlight == null) spotlight = new SpotlightWindow(this); if (!spotlight.IsVisible) spotlight.Toggle(); spotlight.SetQuery(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt"))); Log("Spotlight: " + spotlight.IsVisible + " " + spotlight.Left + "," + spotlight.Top + " " + spotlight.ActualWidth + "x" + spotlight.ActualHeight); } catch (Exception ex) { Log("Spotlight testi: " + ex.Message); }
+                    break;
+            }
+        }
         DesktopWidgets widgets;
 
         public void SetWidgets(bool on) { SetWidgets(on, true); }
@@ -1570,6 +1706,19 @@ namespace Frost
                         if (!ActivateExplorerWindow(Shell.Name(TrashParse))) Process.Start("explorer.exe", "shell:RecycleBinFolder");
                         return;
                     case "folder":
+                        if (cfg.dockFolderStack && Directory.Exists(e.cfg.launch))
+                        {
+                            try
+                            {
+                                if (folderStack == null) folderStack = new FolderStackWindow(this);
+                                Point c = e.root.PointToScreen(new Point(e.root.ActualWidth / 2, 0));
+                                double top = Math.Min(c.Y, bg.PointToScreen(new Point(0, 0)).Y);
+                                if (preview != null && preview.IsVisible) preview.Hide();
+                                folderStack.ShowFor(e.cfg.launch, c.X / dpi, top / dpi);
+                                return;
+                            }
+                            catch (Exception fsEx) { Log("Klasör yığını: " + fsEx.Message); }
+                        }
                         if (!ActivateExplorerWindow(SafeDirName(e.cfg.launch))) Process.Start("explorer.exe", "\"" + e.cfg.launch + "\"");
                         return;
                 }
@@ -1873,6 +2022,9 @@ namespace Frost
         static readonly uint[] LayoutKeys = { 0x25, 0x27, 0x26, 0x28, 0x0D, 0x44, 0x46, 0x47, 0x25, 0x27 };
         static readonly uint[] LayoutShift = { 0, 0, 0, 0, 0, 0, 0, 0, 0x4, 0x4 };   // MOD_SHIFT
         const int WidgetsHotkeyId = 31;                                                   // Ctrl+Alt+W: widget'ları öne getir
+        const int SpotlightHotkeyId = 32, MissionHotkeyId = 33, ClipHotkeyId = 34, ShotHotkeyId = 35;   // 35, 36, 37: ekran görüntüsü 3/4/5
+        public static readonly Dictionary<string, int> PanelArgs = new Dictionary<string, int>
+        { { "--spotlight", 1 }, { "--control-center", 2 }, { "--mission-control", 3 }, { "--clipboard", 4 }, { "--screenshot", 5 } };
         const int StacksHotkeyId = 30;                                                    // Ctrl+Alt+Y: masaüstü yığınlarını öne getir
         string lastLayoutKey; DateTime lastLayoutAt; int layoutCycle;
 
@@ -1884,6 +2036,17 @@ namespace Frost
                 Log("Ctrl+Alt+W başka bir program tarafından kullanılıyor");
             if (cfg.stacksHotkey && !N.RegisterHotKey(hwnd, StacksHotkeyId, 0x4000 | 0x2 | 0x1, 0x59))   // Ctrl+Alt+Y
                 Log("Ctrl+Alt+Y başka bir program tarafından kullanılıyor");
+            if (cfg.spotlight)
+            {
+                string sk = (cfg.spotlightHotkey ?? "alt+space").ToLowerInvariant();
+                uint smods = 0x4000 | (sk.StartsWith("ctrl") ? 0x2u : 0x1u) | (sk.Contains("shift") ? 0x4u : 0u);
+                if (sk != (cfg.launchpadHotkey ?? "").ToLowerInvariant() && !N.RegisterHotKey(hwnd, SpotlightHotkeyId, smods, 0x20)) Log("Spotlight kısayolu kullanılıyor: " + sk);
+            }
+            if (cfg.missionHotkey && !N.RegisterHotKey(hwnd, MissionHotkeyId, 0x4000 | 0x2 | 0x1 | 0x4, 0x26)) Log("Ctrl+Alt+Shift+Up başka bir program tarafından kullanılıyor");
+            if (cfg.clipboardHistory && !N.RegisterHotKey(hwnd, ClipHotkeyId, 0x4000 | 0x2 | 0x1, 0x56)) Log("Ctrl+Alt+V başka bir program tarafından kullanılıyor");
+            if (cfg.screenshotHotkeys)
+                for (int i = 0; i < 3; i++)
+                    if (!N.RegisterHotKey(hwnd, ShotHotkeyId + i, 0x4000 | 0x2 | 0x1 | 0x4, (uint)(0x33 + i))) Log("Ctrl+Alt+Shift+" + (3 + i) + " kullanılıyor");
             if (!cfg.windowHotkeys) return;
             var failed = new List<string>();
             for (int i = 0; i < LayoutKeys.Length; i++)
@@ -1897,8 +2060,12 @@ namespace Frost
             for (int i = 0; i < LayoutKeys.Length; i++) N.UnregisterHotKey(hwnd, 10 + i);
             N.UnregisterHotKey(hwnd, StacksHotkeyId);
             N.UnregisterHotKey(hwnd, WidgetsHotkeyId);
+            foreach (int id in new[] { SpotlightHotkeyId, MissionHotkeyId, ClipHotkeyId, ShotHotkeyId, ShotHotkeyId + 1, ShotHotkeyId + 2 }) N.UnregisterHotKey(hwnd, id);
         }
 
+        public void SetSpotlight(bool on, string key) { cfg.spotlight = on; if (key != null) cfg.spotlightHotkey = key; SaveConfig(); InstallLayoutHotkeys(); }
+        public void SetMissionHotkey(bool on) { cfg.missionHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
+        public void SetScreenshotHotkeys(bool on) { cfg.screenshotHotkeys = on; SaveConfig(); InstallLayoutHotkeys(); }
         public void SetStacksHotkey(bool on) { cfg.stacksHotkey = on; SaveConfig(); InstallLayoutHotkeys(); }
 
         public void SetWindowHotkeys(bool on) { cfg.windowHotkeys = on; SaveConfig(); InstallLayoutHotkeys(); }
@@ -2161,6 +2328,12 @@ namespace Frost
         // ---------------------------------------------------------- ayarlar penceresinin kullandığı yöntemler
         SettingsWindow settings;
 
+        public void OpenSettings(string page)
+        {
+            OpenSettings();
+            if (settings != null && page != null) settings.GoTo(page);
+        }
+
         public void OpenSettings()
         {
             try
@@ -2336,7 +2509,7 @@ namespace Frost
                 return 0;
             }
             string action = null;
-            if (args.Length > 0 && (args[0] == "--launchpad" || args[0] == "--settings")) action = args[0];
+            if (args.Length > 0 && (args[0] == "--launchpad" || args[0] == "--settings" || DockWindow.PanelArgs.ContainsKey(args[0]))) action = args[0];
             bool created;
             using (var m = new Mutex(true, "Frost.Dock.Instance", out created))
             {
@@ -2364,7 +2537,8 @@ namespace Frost
 
         static void SendToRunningDock(string action)
         {
-            uint msg = action == "--launchpad" ? 0x8001u : 0x8002u;
+            uint msg = action == "--launchpad" ? 0x8001u : action == "--settings" ? 0x8002u : 0x8005u;
+            IntPtr wp = DockWindow.PanelArgs.ContainsKey(action) ? (IntPtr)DockWindow.PanelArgs[action] : IntPtr.Zero;
             string expect = action == "--settings" ? L.T("Frost Ayarları") : null;
             IntPtr h = IntPtr.Zero;
             for (int i = 0; i < 75 && h == IntPtr.Zero; i++)   // en fazla 15 sn: soğuk açılışta simgeler yüklenirken pencere geç oluşur
@@ -2377,7 +2551,7 @@ namespace Frost
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 N.AllowSetForegroundWindow(pid);
-                N.PostMessage(h, msg, IntPtr.Zero, IntPtr.Zero);
+                N.PostMessage(h, msg, wp, IntPtr.Zero);
                 if (expect == null) return;
                 for (int i = 0; i < 10; i++)
                 {

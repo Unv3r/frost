@@ -1,4 +1,4 @@
-// Frost sağ alt köşe: bekleyince masaüstü önizlemesi (Windows'un kendi "göz at" efekti),
+﻿// Frost sağ alt köşe: bekleyince masaüstü önizlemesi (Windows'un kendi "göz at" efekti),
 // tıklayınca macOS tarzı "Masaüstünü Göster" (pencereler ekran kenarlarına kayar, tekrar tıklayınca geri gelir)
 using System;
 using System.Collections.Generic;
@@ -95,6 +95,24 @@ namespace Frost
             }
         }
 
+        // ---------------------------------------------------------- etkin köşeler: fare köşede kısa süre durunca işlev çalışır
+        int cornerIn = -1; DateTime cornerSince; bool cornerFired;
+
+        void TickCorners(POINT p, int sw, int sh, bool button, string bl)
+        {
+            int which = -1;
+            if (p.X <= 1 && p.Y <= 1) which = 0;
+            else if (p.X >= sw - 2 && p.Y <= 1) which = 1;
+            else if (p.X <= 1 && p.Y >= sh - 2) which = 2;
+            if (which != cornerIn) { cornerIn = which; cornerSince = DateTime.Now; cornerFired = false; return; }
+            if (which < 0 || cornerFired || button || dock.FullscreenActive) return;
+            string act = which == 0 ? (dock.Config.cornerTL ?? "none") : which == 1 ? (dock.Config.cornerTR ?? "none") : bl;
+            if (act == "none" || act == "lock") return;
+            if ((DateTime.Now - cornerSince).TotalMilliseconds < 250) return;
+            cornerFired = true;
+            dock.RunCornerAction(act);
+        }
+
         void ResetLock()
         {
             lockSince = DateTime.MinValue;
@@ -107,7 +125,9 @@ namespace Frost
             POINT p; N.GetCursorPos(out p);
             int sw = (int)Math.Round(SystemParameters.PrimaryScreenWidth * dpi), sh = (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi);
             bool button = (N.GetAsyncKeyState(0x01) & 0x8000) != 0;
-            TickLock(p, sh, button);
+            string bl = dock.Config.cornerBL ?? (dock.Config.cornerLock ? "lock" : "none");
+            if (bl == "lock") TickLock(p, sh, button); else ResetLock();
+            TickCorners(p, sw, sh, button, bl);
             if (!dock.Config.cornerPeek || DesktopShown) { if (peeking) Peek(false); inSince = DateTime.MinValue; return; }
             bool inCorner = p.X >= sw - 3 && p.Y >= sh - 3;
             if (inCorner && !button)

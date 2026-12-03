@@ -1,4 +1,4 @@
-// Frost üst menü çubuğu: logo menüsü, etkin uygulama, Pencere menüsü, saat ve durum simgeleri
+﻿// Frost üst menü çubuğu: logo menüsü, etkin uygulama, Pencere menüsü, saat ve durum simgeleri
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -172,6 +172,7 @@ namespace Frost
         bool AutoHideAlways { get { return dock.Config.menuBarAutoHide; } }
         bool WantHidden { get { return fsActive || AutoHideAlways; } }
         StackPanel left, right;
+        TextBlock focusGlyph, focusText; Border focusItem;
         TextBlock appText, clockText, langText, volGlyph, netGlyph, batGlyph, batText;
         Border langItem, batItem;
         Brush fgBrush, hoverBg, activeBg;
@@ -302,8 +303,13 @@ namespace Frost
                 DockWindow.SendCombo((byte)(delta > 0 ? 0xAF : 0xAE));
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateVolume));
             }));
-            right.Children.Add(Item(Glyph("", 14.5), b => dock.ToggleLaunchpad(), null));                    // arama
-            right.Children.Add(Item(Glyph("", 15), b => DockWindow.SendCombo(0x5B, 0x41), null));           // Hızlı Ayarlar (Win+A)
+            right.Children.Add(Item(Glyph("", 14.5), b => { if (dock.Config.spotlight) dock.ToggleSpotlight(); else dock.ToggleLaunchpad(); }, null));                    // arama
+            focusGlyph = Glyph("", 14.5); focusText = Text("", false); focusText.FontSize = 12.5; focusText.Margin = new Thickness(5, 0, 0, 0);
+            var fp = new StackPanel { Orientation = Orientation.Horizontal }; fp.Children.Add(focusGlyph); fp.Children.Add(focusText);
+            focusItem = Item(fp, FocusMenu, null);
+            focusItem.Visibility = dock.Config.menuFocus ? Visibility.Visible : Visibility.Collapsed;
+            right.Children.Add(focusItem);
+            right.Children.Add(Item(Glyph("", 15), b => { if (dock.Config.controlCenter) dock.ToggleControlCenter(); else DockWindow.SendCombo(0x5B, 0x41); }, null));           // Hızlı Ayarlar (Win+A)
             clockText = Text("", false);
             right.Children.Add(Item(clockText, b => DockWindow.SendCombo(0x5B, 0x4E), null));                     // Bildirimler ve takvim (Win+N)
         }
@@ -317,7 +323,39 @@ namespace Frost
             if (tick % 2 == 0) UpdateVolume();
             if (tick % 5 == 0) { UpdateNetwork(); UpdateBattery(); }
             UpdateLang();
+            UpdateFocus();
             tick++;
+        }
+
+        void UpdateFocus()
+        {
+            if (focusItem == null) return;
+            var f = dock.FocusClock;
+            bool run = f != null && f.Running;
+            focusItem.Visibility = dock.Config.menuFocus || run ? Visibility.Visible : Visibility.Collapsed;
+            focusText.Text = run ? f.Remaining : "";
+            focusText.Visibility = run ? Visibility.Visible : Visibility.Collapsed;
+            focusGlyph.Text = run && f.IsBreak ? "" : "";
+        }
+
+        void FocusMenu(Border b)
+        {
+            var f = dock.FocusClock; if (f == null) return;
+            var cm = new ContextMenu { Style = (Style)dock.MenuRes["DockMenu"], Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, PlacementTarget = b };
+            Action<string, Action> add = (t, a) => { var mi = new MenuItem { Header = t, Style = (Style)dock.MenuRes["DockMenuItem"], IsEnabled = a != null }; if (a != null) mi.Click += (s, e) => { a(); UpdateFocus(); }; cm.Items.Add(mi); };
+            if (f.Running)
+            {
+                add((f.IsBreak ? L.T("Mola", "Break") : L.T("Odak", "Focus")) + " · " + f.Remaining, null);
+                add(L.T("Zamanlayıcıyı Durdur", "Stop Timer"), f.Stop);
+                cm.Items.Add(new Separator { Style = (Style)dock.MenuRes["DockSep"] });
+            }
+            foreach (int m in new[] { 15, 25, 45, 60 })
+            {
+                int mm = m;
+                add(string.Format(L.T("{0} dakika odaklan", "Focus for {0} minutes"), m), () => { dock.Config.focusMinutes = mm; dock.SaveSettings(); f.Start(mm); });
+            }
+            add(L.T("5 dakika mola", "5 minute break"), () => f.Start(5, true));
+            cm.IsOpen = true;
         }
 
         void UpdateVolume()

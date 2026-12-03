@@ -1,6 +1,6 @@
 # Frost
 
-A macOS-inspired desktop layer for Windows 11: a frosted-glass Dock, a menu bar, Launchpad, a Cmd+Tab-style switcher, window tiling and groups, desktop stacks and widgets.
+A macOS-inspired desktop layer for Windows 11: a frosted-glass Dock, a menu bar, Launchpad, Spotlight, Control Center, Mission Control, a Cmd+Tab-style switcher, window tiling and groups, desktop stacks and widgets.
 
 Frost is built only from parts that ship with Windows. It compiles with the C# compiler included in the .NET Framework, so there is nothing to download. Turning it off restores the regular Windows taskbar.
 
@@ -18,10 +18,19 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Switcher (Alt+Tab)** | App icons with live window thumbnails. Type to search, `W` closes a window, `Q` quits an app, `H` hides an app. |
 | **Window placement** | `Ctrl+Alt+←/→` for halves (press again for ⅔ and ⅓), `↑` to fill, `↓` to center, `D/F/G` for thirds, `Enter` to maximize. Movement is animated. |
 | **Window groups** | In Alt+Tab, pick windows with `Space` (①②③) and release Alt to tile them gap-free in that order. Resize dividers with `Ctrl+Alt+arrows` or the mouse, cycle layouts with `Ctrl+Alt+Space`, and move between windows with `Win+arrows`. A group appears as a single card in Alt+Tab. |
-| **Hot corners** | Bottom-right: desktop peek on hover, and a click slides windows to the edges. Bottom-left: hold to lock the screen, with an adjustable delay. |
 | **Desktop stacks** | Desktop files are grouped by type (folders, programs, games, web apps, development, utilities, images, documents…) or by date. Each stack opens a resizable panel with search, Quick Look, rename and drag-and-drop. Shortcuts are sorted by what they point to. |
 | **Widgets** | Clock and calendar, weather (Open-Meteo), system status, media controls and notes. They stay visible during the corner peek; bring them to the front with `Ctrl+Alt+W`. |
 | **Window style** | Neutral title bars and thin gray borders on all windows. Turning it off restores the Windows defaults. |
+| **Spotlight** | `Alt+Space` (configurable). Apps, files (Windows Search index), Windows settings, a calculator (`12*7`, `sqrt(2)`), unit conversion (`5 km to mi`), currency conversion (`100 usd to eur`, ECB rates via Frankfurter) and web search. `Ctrl+Enter` shows the file location. |
+| **Control Center** | From the menu bar: Wi-Fi, Bluetooth, dark mode, focus timer, brightness (built-in displays), volume and now playing. |
+| **Mission Control** | `Ctrl+Alt+Shift+↑` or the top-left hot corner. Live thumbnails of every window, a virtual desktop strip (switch, add, close) and workspaces. |
+| **Workspaces** | Save the current window layout by name and bring it back later; closed apps can be started and moved into place. |
+| **Clipboard history** | `Ctrl+Alt+V`. The last 60 texts, images and files you copied. Kept in memory only; password manager copies are skipped. |
+| **Focus timer** | In the menu bar: 15/25/45/60 minute sessions with a sound and a break prompt at the end. |
+| **Screenshots** | `Ctrl+Alt+Shift+3` entire screen, `+4` region (Space toggles window mode), `+5` toolbar. Saves PNGs to Pictures\Screenshots, Desktop or clipboard only, with a floating preview you can drag out. |
+| **Dock folders** | Clicking a folder in the Dock opens its newest items in a grid. |
+| **Hot corners** | Each corner can open Mission Control, Launchpad, Spotlight, Control Center, the desktop or notifications; bottom-left can also lock the screen. |
+| **Dynamic wallpaper** | Day and night wallpapers switched at sunrise and sunset, or a folder that cycles; optionally switches the Windows theme too. |
 | **Languages** | English and Turkish. By default Frost follows the Windows display language; change it under *Settings → General*. |
 
 ## Requirements
@@ -55,6 +64,11 @@ This quits Frost, removes it from startup and brings the Windows taskbar back. Y
 | `Frost.exe` | Start (only one copy runs) |
 | `Frost.exe --settings` | Open Settings |
 | `Frost.exe --launchpad` | Toggle Launchpad |
+| `Frost.exe --spotlight` | Toggle Spotlight |
+| `Frost.exe --control-center` | Toggle Control Center |
+| `Frost.exe --mission-control` | Toggle Mission Control |
+| `Frost.exe --clipboard` | Open clipboard history |
+| `Frost.exe --screenshot` | Screenshot toolbar |
 | `Frost.exe --quit` | Quit and restore the taskbar |
 
 Settings are stored in `%LOCALAPPDATA%\Frost\dock.json` and the log in `%LOCALAPPDATA%\Frost\dock.log`.
@@ -77,6 +91,14 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 | `src/Corner.cs` | Hot corners (peek, show desktop, lock) |
 | `src/Stacks.cs`, `src/StackPopup.cs`, `src/FileDrops.cs` | Desktop stacks |
 | `src/Widgets.cs` | Desktop widgets |
+| `src/Panels.cs` | Shared frosted-glass panel |
+| `src/Spotlight.cs` | Spotlight search |
+| `src/ControlCenter.cs` | Control Center, volume/brightness/radio helpers |
+| `src/MissionControl.cs` | Mission Control and virtual desktops |
+| `src/Workspaces.cs` | Saved window layouts |
+| `src/ClipFocus.cs` | Clipboard history and focus timer |
+| `src/Screenshot.cs` | Screenshot tool |
+| `src/Extras.cs` | Dock folder stacks and dynamic wallpaper |
 | `src/Preview.cs` | Dock window previews |
 | `src/Styler.cs` | Title bar and border styling |
 | `src/Settings.cs` | Settings window |
@@ -84,7 +106,7 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 
 ## Privacy
 
-Frost sends no telemetry. The only network request is the weather widget: it sends the city name you type (for geocoding) and its coordinates to [Open-Meteo](https://open-meteo.com/). Turn the weather widget off and Frost makes no network requests.
+Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Clipboard history is never written to disk.
 
 ## Notes
 
@@ -94,7 +116,7 @@ Frost is an independent project and is not affiliated with Apple or Microsoft. "
 
 ## Türkçe
 
-Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
+Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu cam Dock, menü çubuğu, Launchpad, Spotlight, Kontrol Merkezi, Görev Kontrolü, pano geçmişi, ekran görüntüsü aracı, dinamik duvar kâğıdı, Cmd+Tab tarzı pencere geçişi, pencere yerleştirme ve grupları, masaüstü yığınları ve widget'lar.
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
@@ -116,3 +138,7 @@ Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınc
 | Win+ok | Gruptaki pencereler arasında geç |
 | Ctrl+Alt+Y | Masaüstü yığınlarını öne getir |
 | Ctrl+Alt+W | Widget'ları öne getir |
+| Alt+Boşluk | Spotlight |
+| Ctrl+Alt+Shift+↑ | Görev Kontrolü (sol üst köşe de açar) |
+| Ctrl+Alt+V | Pano geçmişi |
+| Ctrl+Alt+Shift+3 / 4 / 5 | Ekran görüntüsü: tüm ekran / bölge / araç çubuğu |

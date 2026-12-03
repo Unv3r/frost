@@ -728,7 +728,9 @@ namespace Frost
             return (r != null && r.Length > 2 && r[1] == ':' && System.IO.File.Exists(r)) ? r : null;
         }
 
-        void LaunchApp(LpApp a)
+        public List<LpApp> Apps { get { return all; } }
+
+        public static void StartApp(LpApp a)
         {
             try
             {
@@ -739,6 +741,11 @@ namespace Frost
                 else Process.Start("explorer.exe", "shell:AppsFolder\\" + a.path);
             }
             catch (Exception ex) { DockWindow.Log("Launchpad başlatamadı (" + a.name + "): " + ex.Message); }
+        }
+
+        void LaunchApp(LpApp a)
+        {
+            StartApp(a);
             // açılış efekti: simge yakınlaşırken Launchpad kaybolur
             if (a.hover != null)
             {

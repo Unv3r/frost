@@ -1,7 +1,8 @@
-// Frost Ayarları: macOS Sistem Ayarları tarzında, kenar çubuklu ve anında uygulanan ayarlar penceresi
+﻿// Frost Ayarları: macOS Sistem Ayarları tarzında, kenar çubuklu ve anında uygulanan ayarlar penceresi
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -39,6 +40,7 @@ namespace Frost
             new[] { "menubar", L.T("Menü Çubuğu"), "", "#FF8E8E93" },
             new[] { "launchpad", "Launchpad", "", "#FFFF9F0A" },
             new[] { "windows", L.T("Pencereler"), "", "#FF30D158" },
+            new[] { "tools", L.T("Araçlar", "Tools"), "\uE90F", "#FFFF375F" },
             new[] { "appearance", L.T("Görünüm"), "", "#FFBF5AF2" },
             new[] { "general", L.T("Genel"), "", "#FF636366" },
         };
@@ -71,6 +73,8 @@ namespace Frost
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
             Build();
         }
+
+        public void GoTo(string k) { ShowPage(k); }
 
         void Later(Action a) { pending = a; debounce.Stop(); debounce.Start(); }
 
@@ -214,6 +218,7 @@ namespace Frost
                 case "launchpad": pageTitle.Text = "Launchpad"; LaunchpadPage(); break;
                 case "appearance": pageTitle.Text = L.T("Görünüm"); AppearancePage(); break;
                 case "windows": pageTitle.Text = L.T("Pencereler"); WindowsPage(); break;
+                case "tools": pageTitle.Text = L.T("Araçlar", "Tools"); ToolsPage(); break;
                 default: pageTitle.Text = L.T("Genel"); GeneralPage(); break;
             }
             scroll.ScrollToTop();
@@ -273,7 +278,9 @@ namespace Frost
             Group(
                 Row(L.T("Uygulama adlarını göster"), L.T("Simgenin üzerine gelince adı görünür"), Switch(Cfg.showLabels, on => { Cfg.showLabels = on; dock.SaveSettings(); })),
                 Row(L.T("Pencere önizlemeleri"), L.T("Açık uygulamanın simgesinde bekleyince pencereleri gösterir"), Switch(Cfg.previews, on => { Cfg.previews = on; dock.SaveSettings(); })),
-                Row(L.T("Buzlu cam zemin"), L.T("Dock'un arkası bulanık görünür"), Switch(Cfg.glass, on => dock.SetGlass(on))));
+                Row(L.T("Buzlu cam zemin"), L.T("Dock'un arkası bulanık görünür"), Switch(Cfg.glass, on => dock.SetGlass(on))),
+                Row(L.T("Klasörleri yığın olarak aç", "Open folders as stacks"), L.T("Dock'taki klasöre tıklayınca en yeni öğeleri bir ızgarada gösterir. Klasör eklemek için Dock'a sürükleyip bırak.", "Clicking a folder in the Dock shows its newest items in a grid. To add a folder, drag it onto the Dock."),
+                    Switch(Cfg.dockFolderStack, on => { Cfg.dockFolderStack = on; dock.SaveSettings(); })));
         }
 
         void MenuBarPage()
@@ -308,18 +315,45 @@ namespace Frost
             Section(L.T("Pencere geçişi (Alt+Tab)"));
             Group(Row(L.T("Frost geçiş ekranını kullan"), L.T("Alt+Tab'da canlı önizlemeler, yazarak arama, W ile pencere kapatma, Q ile uygulamadan çıkma. Kapalıyken Windows'un kendi ekranı açılır."),
                 Switch(Cfg.altTab, on => dock.SetAltTab(on))));
-            Section(L.T("Sol alt köşe"));
+            Section(L.T("Görev Kontrolü", "Mission Control"));
             Group(
-                Row(L.T("Ekranı kilitle"), L.T("Fare sol alt köşede durunca kilit simgesinin halkası dolar ve ekran kilitlenir; fareyi çekersen iptal olur. Tam ekran oyun ve videolarda çalışmaz."),
-                    Switch(Cfg.cornerLock, on => { Cfg.cornerLock = on; dock.SaveSettings(); })),
+                Row(L.T("Görev Kontrolü kısayolu  (Ctrl+Alt+Shift+↑)", "Mission Control shortcut  (Ctrl+Alt+Shift+↑)"), L.T("Açık pencereleri yan yana gösterir; üstte sanal masaüstleri ve çalışma alanları. Ok tuşları ve Enter ile seç, Esc ile kapat.", "Shows all open windows side by side, with virtual desktops and workspaces at the top. Pick with the arrow keys and Enter; Esc closes."),
+                    Switch(Cfg.missionHotkey, on => dock.SetMissionHotkey(on))),
+                Row(L.T("Şimdi aç", "Open now"), null, Button(L.T("Aç"), () => dock.ToggleMissionControl())));
+            Section(L.T("Çalışma alanları", "Workspaces"));
+            var wsNames = Workspaces.Names();
+            var wsRows = new List<FrameworkElement>();
+            wsRows.Add(Row(L.T("Kapalı uygulamaları da aç", "Also open apps that are closed"), L.T("Çalışma alanı açılırken kayıtlı uygulama çalışmıyorsa başlatılır ve penceresi yerine taşınır", "When a workspace opens, saved apps that aren't running are started and moved into place"),
+                Switch(Cfg.workspaceLaunch, on => { Cfg.workspaceLaunch = on; dock.SaveSettings(); })));
+            foreach (var n in wsNames)
+            {
+                string name = n;
+                var bp = new StackPanel { Orientation = Orientation.Horizontal };
+                bp.Children.Add(Button(L.T("Aç"), () => Workspaces.Restore(dock, name)));
+                var upd = Button(L.T("Güncelle", "Update"), () => { Workspaces.Save(dock, name); ShowPage("windows"); }); upd.Margin = new Thickness(6, 0, 0, 0); bp.Children.Add(upd);
+                var del = Button(L.T("Sil", "Delete"), () => { Workspaces.Delete(name); ShowPage("windows"); }); del.Margin = new Thickness(6, 0, 0, 0); bp.Children.Add(del);
+                wsRows.Add(Row(name, null, bp));
+            }
+            wsRows.Add(Row(wsNames.Count == 0 ? L.T("Henüz kayıtlı çalışma alanı yok", "No saved workspaces yet") : L.T("Yeni çalışma alanı", "New workspace"),
+                L.T("Şu an açık pencerelerin yerini ve boyutunu kaydeder", "Saves the position and size of the windows open now"),
+                Button(L.T("Bu düzeni kaydet…", "Save this layout…"), () => { Workspaces.SaveWithPrompt(dock); })));
+            Group(wsRows.ToArray());
+            Section(L.T("Etkin köşeler", "Hot corners"));
+            string[] cl = { L.T("Hiçbiri", "None"), L.T("Görev Kontrolü", "Mission Control"), "Launchpad", "Spotlight", L.T("Kontrol Merkezi", "Control Center"), L.T("Masaüstünü göster", "Show desktop"), L.T("Bildirimler", "Notifications") };
+            string[] ck = { "none", "mission", "launchpad", "spotlight", "control", "desktop", "notifications" };
+            string[] bll = cl.Concat(new[] { L.T("Ekranı kilitle (basılı tut)", "Lock screen (hold)") }).ToArray();
+            string[] blk = ck.Concat(new[] { "lock" }).ToArray();
+            Group(
+                Row(L.T("Sol üst köşe", "Top-left corner"), null, Choice(cl, ck, Cfg.cornerTL ?? "none", k => { Cfg.cornerTL = k; dock.SaveSettings(); })),
+                Row(L.T("Sağ üst köşe", "Top-right corner"), null, Choice(cl, ck, Cfg.cornerTR ?? "none", k => { Cfg.cornerTR = k; dock.SaveSettings(); })),
+                Row(L.T("Sol alt köşe"), L.T("Kilit seçiliyse fare köşede durunca halka dolar ve ekran kilitlenir; fareyi çekersen iptal olur", "With Lock, a ring fills while the pointer rests in the corner and then the screen locks; move away to cancel"),
+                    Choice(bll, blk, Cfg.cornerBL ?? (Cfg.cornerLock ? "lock" : "none"), k => { Cfg.cornerBL = k; Cfg.cornerLock = k == "lock"; dock.SaveSettings(); })),
                 SliderRow(L.T("Kilitlemeden önce bekleme"), L.T("Halkanın dolma süresi"), 1, 5, Cfg.cornerLockDelayMs / 1000.0, 0.5,
                     v => v.ToString("0.0", L.Culture) + L.T(" sn"),
-                    v => Later(() => { Cfg.cornerLockDelayMs = (int)Math.Round(v * 1000); dock.SaveSettings(); })));
-            Section(L.T("Sağ alt köşe"));
-            Group(
-                Row(L.T("Masaüstünü göster"), L.T("Köşeye tıklayınca pencereler ekran kenarlarına kayar; tekrar tıklayınca ya da bir pencereye geçince geri gelir"),
+                    v => Later(() => { Cfg.cornerLockDelayMs = (int)Math.Round(v * 1000); dock.SaveSettings(); })),
+                Row(L.T("Sağ alt köşe: masaüstünü göster", "Bottom-right corner: show desktop"), L.T("Köşeye tıklayınca pencereler ekran kenarlarına kayar; tekrar tıklayınca ya da bir pencereye geçince geri gelir"),
                     Switch(Cfg.cornerShowDesktop, on => { Cfg.cornerShowDesktop = on; dock.SaveSettings(); })),
-                Row(L.T("Bekleyince masaüstü önizlemesi"), L.T("Fare köşede yarım saniye durunca pencereler şeffaflaşır, çekince geri gelir"),
+                Row(L.T("Sağ alt köşe: bekleyince önizleme", "Bottom-right corner: peek on hover"), L.T("Fare köşede yarım saniye durunca pencereler şeffaflaşır, çekince geri gelir"),
                     Switch(Cfg.cornerPeek, on => { Cfg.cornerPeek = on; dock.SaveSettings(); })));
             Section(L.T("Klavyeyle pencere yerleştirme"));
             Group(
@@ -418,6 +452,7 @@ namespace Frost
                     Switch(Cfg.widgetMedia, on => { Cfg.widgetMedia = on; dock.RefreshWidgets(); })),
                 Row(L.T("Notlar"), L.T("Yazdıkların bu bilgisayarda saklanır"),
                     Switch(Cfg.widgetNotes, on => { Cfg.widgetNotes = on; dock.RefreshWidgets(); })));
+            WallpaperSection();
             Section(L.T("Pencereler"));
             Group(Row(L.T("macOS tarzı başlık çubukları ve kenarlıklar"), L.T("Tüm pencerelerde başlık çubuğu nötr gri/grafit olur, renkli kenarlık yerine ince gri çizgi gelir. Başlığını kendi çizen uygulamalarda (Chrome, VS Code gibi) sadece kenarlık değişir. Kapatınca her şey Windows varsayılanına döner."),
                 Switch(Cfg.windowStyle, on => dock.SetWindowStyle(on))));
@@ -446,6 +481,116 @@ namespace Frost
                 Text = L.T("Frost · Windows için macOS tarzı arayüz\nHiçbir şey indirmeden, Windows'un kendi .NET bileşenleriyle derlendi.", "Frost · a macOS-style interface for Windows\nBuilt with Windows' own .NET components; nothing to download."),
                 Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
             });
+        }
+
+        void WallpaperSection()
+        {
+            Section(L.T("Dinamik duvar kâğıdı", "Dynamic wallpaper"));
+            string mode = Cfg.wallpaperMode ?? "off";
+            var rows = new List<FrameworkElement>();
+            rows.Add(Row(L.T("Duvar kâğıdı", "Wallpaper"), L.T("Gündüz/gece: güneşin doğuş ve batışına göre değişir (konum hava durumu şehrinden alınır, yoksa 07:00–19:00). Klasör: içindeki resimler sırayla döner. Kapatınca eski duvar kâğıdın geri gelir.", "Day/night switches at sunrise and sunset (location comes from the weather city, otherwise 07:00–19:00). Folder cycles through the images in a folder. Turning it off brings back your previous wallpaper."),
+                Segmented(new[] { L.T("Kapalı", "Off"), L.T("Gündüz/gece", "Day/night"), L.T("Klasör", "Folder") }, new[] { "off", "daynight", "folder" }, mode, k =>
+                {
+                    if (k == "folder" && !System.IO.Directory.Exists(Cfg.wallpaperFolder)) { string f = PickImage(true); if (f == null) { ShowPage("appearance"); return; } Cfg.wallpaperFolder = f; }
+                    Cfg.wallpaperMode = k; dock.SaveSettings(); dock.SetWallpaper(); ShowPage("appearance");
+                })));
+            if (mode == "daynight")
+            {
+                DateTime r = DateTime.Today.AddHours(7), st = DateTime.Today.AddHours(19);
+                if (dock.Wallpaper != null) dock.Wallpaper.SunTimes(out r, out st);
+                rows.Add(Row(L.T("Gündüz resmi", "Day image"), System.IO.Path.GetFileName(Cfg.wallpaperDay ?? DynamicWallpaper.DefaultDay() ?? "") + "  ·  " + L.T("doğuş ", "sunrise ") + r.ToString("HH:mm"),
+                    Button(L.T("Seç…", "Choose…"), () => { var f = PickImage(false); if (f != null) { Cfg.wallpaperDay = f; dock.SaveSettings(); dock.SetWallpaper(); ShowPage("appearance"); } })));
+                rows.Add(Row(L.T("Gece resmi", "Night image"), System.IO.Path.GetFileName(Cfg.wallpaperNight ?? DynamicWallpaper.DefaultNight() ?? "") + "  ·  " + L.T("batış ", "sunset ") + st.ToString("HH:mm"),
+                    Button(L.T("Seç…", "Choose…"), () => { var f = PickImage(false); if (f != null) { Cfg.wallpaperNight = f; dock.SaveSettings(); dock.SetWallpaper(); ShowPage("appearance"); } })));
+            }
+            if (mode == "folder")
+            {
+                rows.Add(Row(L.T("Klasör", "Folder"), Cfg.wallpaperFolder, Button(L.T("Değiştir…", "Change…"), () => { var f = PickImage(true); if (f != null) { Cfg.wallpaperFolder = f; dock.SaveSettings(); dock.SetWallpaper(); ShowPage("appearance"); } })));
+                rows.Add(Row(L.T("Değiştirme sıklığı", "Change every"), null,
+                    Segmented(new[] { L.T("15 dk", "15 min"), L.T("30 dk", "30 min"), L.T("1 saat", "1 hour"), L.T("1 gün", "1 day") }, new[] { "15", "30", "60", "1440" }, Cfg.wallpaperMinutes.ToString(), k => { Cfg.wallpaperMinutes = int.Parse(k); dock.SaveSettings(); dock.SetWallpaper(); })));
+            }
+            if (mode != "off")
+                rows.Add(Row(L.T("Temayı da değiştir", "Switch the theme too"), L.T("Gündüz açık, gece koyu Windows teması", "Light Windows theme by day, dark at night"),
+                    Switch(Cfg.wallpaperTheme, on => { Cfg.wallpaperTheme = on; dock.SaveSettings(); dock.SetWallpaper(); })));
+            Group(rows.ToArray());
+        }
+
+        // folder: true → seçilen resmin klasörünü döndürür
+        string PickImage(bool folder)
+        {
+            var d = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = folder ? L.T("Klasördeki herhangi bir resmi seç", "Pick any image in the folder") : L.T("Resim seç", "Choose an image"),
+                Filter = L.T("Resimler", "Images") + "|*.jpg;*.jpeg;*.png;*.bmp",
+                InitialDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Web\Wallpaper")
+            };
+            if (d.ShowDialog(this) != true) return null;
+            return folder ? System.IO.Path.GetDirectoryName(d.FileName) : d.FileName;
+        }
+
+        void ToolsPage()
+        {
+            string sk = (Cfg.spotlightHotkey ?? "alt+space").ToLowerInvariant();
+            Section("Spotlight");
+            Group(
+                Row(L.T("Spotlight araması", "Spotlight search"), L.T("Uygulama, dosya, Windows ayarı; hesap makinesi (12*7, sqrt(2)), birim (5 km to mi) ve döviz (100 usd to try) çevirme; web araması. Menü çubuğundaki büyüteç de Spotlight'ı açar.", "Apps, files and Windows settings; calculator (12*7, sqrt(2)), unit (5 km to mi) and currency (100 usd to eur) conversion; web search. The magnifier in the menu bar opens it too."),
+                    Switch(Cfg.spotlight, on => dock.SetSpotlight(on, null))),
+                Row(L.T("Kısayol", "Shortcut"), L.T("Launchpad ile aynı tuş seçilirse Launchpad öncelikli olur", "If Launchpad uses the same keys, Launchpad wins"),
+                    Segmented(new[] { "Alt+Space", "Ctrl+Space", "Ctrl+Shift+Space" }, new[] { "alt+space", "ctrl+space", "ctrl+shift+space" }, sk, k => dock.SetSpotlight(Cfg.spotlight, k))));
+            Section(L.T("Kontrol Merkezi", "Control Center"));
+            Group(Row(L.T("Menü çubuğunda Kontrol Merkezi", "Control Center in the menu bar"), L.T("Wi-Fi, Bluetooth, koyu mod, odak, parlaklık, ses ve çalan medya. Kapalıyken düğme Windows Hızlı Ayarlar'ı açar.", "Wi-Fi, Bluetooth, dark mode, focus, brightness, sound and media. When off, the button opens Windows Quick Settings."),
+                Switch(Cfg.controlCenter, on => { Cfg.controlCenter = on; dock.SaveSettings(); })));
+            Section(L.T("Pano geçmişi", "Clipboard history"));
+            Group(Row(L.T("Pano geçmişi  (Ctrl+Alt+V)", "Clipboard history  (Ctrl+Alt+V)"), L.T("Son 60 kopyalanan metin, görsel ve dosya. Enter yapıştırır, Ctrl+1…9 hızlı seçer, Delete siler. Geçmiş yalnızca bellekte tutulur; parola yöneticilerinin kopyaladıkları kaydedilmez.", "Your last 60 copied texts, images and files. Enter pastes, Ctrl+1…9 picks quickly, Delete removes. History lives only in memory; password manager copies are skipped."),
+                Switch(Cfg.clipboardHistory, on => dock.SetClipboardHistory(on))));
+            Section(L.T("Odak zamanlayıcısı", "Focus timer"));
+            Group(
+                Row(L.T("Menü çubuğunda göster", "Show in the menu bar"), L.T("Süre menü çubuğunda geri sayar; bitince ses ve bildirim gelir", "The time counts down in the menu bar; a sound and a notice appear when it ends"),
+                    Switch(Cfg.menuFocus, on => { Cfg.menuFocus = on; dock.SaveSettings(); })),
+                Row(L.T("Odak süresi", "Focus length"), null,
+                    Segmented(new[] { L.T("15 dk", "15 min"), L.T("25 dk", "25 min"), L.T("45 dk", "45 min"), L.T("60 dk", "60 min") }, new[] { "15", "25", "45", "60" }, Cfg.focusMinutes.ToString(), k => { Cfg.focusMinutes = int.Parse(k); dock.SaveSettings(); })));
+            Section(L.T("Ekran görüntüsü", "Screenshots"));
+            Group(
+                Row(L.T("Kısayolları kullan", "Use shortcuts"), L.T("Ctrl+Alt+Shift+3 tüm ekran, +4 bölge (Boşluk: pencere), +5 araç çubuğu", "Ctrl+Alt+Shift+3 entire screen, +4 region (Space: window), +5 toolbar"),
+                    Switch(Cfg.screenshotHotkeys, on => dock.SetScreenshotHotkeys(on))),
+                Row(L.T("Kayıt yeri", "Save to"), (Cfg.screenshotDest ?? "folder") == "folder" ? Screenshots.Folder(Cfg) : null,
+                    Segmented(new[] { L.T("Resimler", "Pictures"), L.T("Masaüstü", "Desktop"), L.T("Sadece pano", "Clipboard only") }, new[] { "folder", "desktop", "clipboard" }, Cfg.screenshotDest ?? "folder", k => { Cfg.screenshotDest = k; dock.SaveSettings(); ShowPage("tools"); })),
+                Row(L.T("Panoya da kopyala", "Also copy to clipboard"), null, Switch(Cfg.screenshotClipboard, on => { Cfg.screenshotClipboard = on; dock.SaveSettings(); })),
+                Row(L.T("Ekran görüntüsü al", "Take a screenshot"), null, Button(L.T("Araç çubuğu", "Toolbar"), () => { WindowState = WindowState.Minimized; dock.StartScreenshot("menu"); })));
+            Section(L.T("Kısayollar"));
+            Group(
+                Row("Spotlight", null, Keys(sk.Split('+').Select(x => x == "alt" ? "Alt" : x == "ctrl" ? "Ctrl" : x == "shift" ? "Shift" : "Space").ToArray())),
+                Row(L.T("Görev Kontrolü", "Mission Control"), null, Keys("Ctrl", "Alt", "Shift", "↑")),
+                Row(L.T("Pano geçmişi", "Clipboard history"), null, Keys("Ctrl", "Alt", "V")),
+                Row(L.T("Ekran görüntüsü: tüm ekran · bölge · araç çubuğu", "Screenshot: screen · region · toolbar"), null, Keys("Ctrl", "Alt", "Shift", "3 / 4 / 5")));
+        }
+
+        // Açılır seçim: düğmeye tıklayınca Frost menüsü açılır
+        FrameworkElement Choice(string[] labels, string[] keys, string current, Action<string> picked)
+        {
+            int i = Array.IndexOf(keys, current); if (i < 0) i = 0;
+            var t = new TextBlock { Text = labels[i], FontSize = 13, FontFamily = UiFont, Foreground = fg, VerticalAlignment = VerticalAlignment.Center };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(t);
+            sp.Children.Add(new TextBlock { Text = "\uE70D", FontFamily = IconFont, FontSize = 10, Foreground = fg2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 1, 0, 0) });
+            var b = new Border { Child = sp, Background = btnBg, BorderBrush = groupBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 5), Cursor = Cursors.Hand };
+            b.MouseEnter += (s, e) => b.Background = btnHover;
+            b.MouseLeave += (s, e) => b.Background = btnBg;
+            b.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                var res = dock.MenuRes;
+                var cm = new ContextMenu { Style = (Style)res["DockMenu"], Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, PlacementTarget = b };
+                for (int k = 0; k < labels.Length; k++)
+                {
+                    int idx = k;
+                    var mi = new MenuItem { Header = (keys[k] == current ? "✓  " : "     ") + labels[k], Style = (Style)res["DockMenuItem"] };
+                    mi.Click += (s2, e2) => { current = keys[idx]; t.Text = labels[idx]; picked(keys[idx]); };
+                    cm.Items.Add(mi);
+                }
+                cm.IsOpen = true;
+            };
+            return b;
         }
 
         static void OpenFile(string path)
