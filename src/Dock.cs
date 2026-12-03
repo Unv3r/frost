@@ -1519,6 +1519,8 @@ namespace Frost
                 case 34: OpenSettings("appearance"); break;
                 case 40: if (corner != null) corner.TestPeek(true); break;
                 case 41: if (corner != null) corner.TestPeek(false); break;
+                case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
+                case 43: SetPeekReveal(false); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
                     try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
                     break;
@@ -1703,7 +1705,17 @@ namespace Frost
                 else if (peek && !hovering && !menuOpen && !dragging && (DateTime.Now - lastOver).TotalMilliseconds > 700) peek = false;
             }
             else peek = false;
-            SetShown(!want || peek);
+            SetShown(!want || peek || peekReveal);
+        }
+
+        // Sağ alt köşe önizlemesi sürerken Dock ve menü çubuğu otomatik gizlenmiş olsa da görünsün
+        bool peekReveal;
+        public void SetPeekReveal(bool on)
+        {
+            peekReveal = on;
+            POINT p; N.GetCursorPos(out p);
+            UpdateVisibility(p);
+            if (menubar != null) menubar.SetPeekReveal(on);
         }
 
         void SetShown(bool show)

@@ -150,7 +150,9 @@ namespace Frost
             try
             {
                 IntPtr desk = N.FindWindow("Progman", null);
+                if (on) dock.SetPeekReveal(true);   // gizlenmiş Dock ve menü çubuğu önizlemede görünsün
                 DwmpActivateLivePreview(on ? 1 : 0, desk, hwnd, 1, IntPtr.Zero);   // 1: masaüstü önizlemesi
+                if (!on) dock.SetPeekReveal(false);
             }
             catch (Exception ex) { DockWindow.Log("Masaüstü önizlemesi çalışmadı: " + ex.Message); }
         }

@@ -538,7 +538,7 @@ namespace Frost
 
         void UpdateShown()
         {
-            bool show = !WantHidden || peek;
+            bool show = !WantHidden || peek || peekReveal;
             if (show == shownState) return;
             shownState = show;
             if (show && !IsVisible) Show();
@@ -550,6 +550,9 @@ namespace Frost
             if (!show) a.Completed += (s, e) => { if (!shownState && fsActive) Hide(); };   // gerçek tam ekranda tamamen çekil
             BeginAnimation(TopProperty, a);
         }
+
+        bool peekReveal;
+        public void SetPeekReveal(bool on) { peekReveal = on; UpdateShown(); }
 
         public void SetAutoHide(bool on)
         {
