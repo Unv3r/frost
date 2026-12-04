@@ -5,6 +5,8 @@ $dir = "$env:LOCALAPPDATA\Frost"
 foreach ($name in 'Frost', 'MacDock') {
     $p = Get-Process $name -ErrorAction SilentlyContinue
     if ($p) {
+        # bekçi Frost'u yeniden başlatmasın
+        Set-Content -Path "$env:LOCALAPPDATA\Frost\clean-exit.txt" -Value '*' -ErrorAction SilentlyContinue
         & $p[0].Path --quit
         for ($i = 0; $i -lt 20 -and (Get-Process $name -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
         Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force

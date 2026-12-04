@@ -2944,6 +2944,7 @@ namespace Frost
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length > 1 && args[0] == "--guard") return Guard.Run(args[1]);
             if (args.Length > 0 && args[0] == "--quit")
             {
                 IntPtr h = N.FindWindow(null, "Frost Dock");
@@ -2972,7 +2973,9 @@ namespace Frost
                 DockWindow.Log("Dock başlatıldı.");
                 app.SessionEnding += (s, e) => DockWindow.Log("Windows oturumu kapanıyor: " + e.ReasonSessionEnding);
                 w = new DockWindow();
+                Guard.Start();   // beklenmedik kapanmada Frost'u yeniden başlatır
                 app.Run(w);
+                Guard.MarkCleanExit();
                 DockWindow.Log("Uygulama döngüsü bitti.");
             }
             return 0;
