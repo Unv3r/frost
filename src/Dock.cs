@@ -1828,6 +1828,7 @@ namespace Frost
                 }
             }
 
+            ResizeFrame();
             UpdateEdgeCursor(wp);
 
             DockEntry hot = null;
@@ -2045,6 +2046,7 @@ namespace Frost
 
         void OnLeftDown(object sender, MouseButtonEventArgs e)
         {
+            if (ResizeFrozen) { e.Handled = true; return; }   // boyut ayarlanırken simgeler tıklanmaz
             if (EdgeDown(e)) return;
             var en = FindEntry(e.OriginalSource as DependencyObject);
             if (en == null) return;
@@ -2100,6 +2102,7 @@ namespace Frost
 
         void OnRightUp(object sender, MouseButtonEventArgs e)
         {
+            if (ResizeFrozen) { e.Handled = true; return; }
             var en = FindEntry(e.OriginalSource as DependencyObject);
             HidePreview();
             if (en != null) EntryMenu(en); else DockMenu();

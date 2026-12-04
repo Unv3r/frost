@@ -69,10 +69,19 @@ namespace Frost
             return true;
         }
 
+        DateTime rsFreezeUntil;      // bırakıldıktan hemen sonra yanlışlıkla simge tıklanmasın
+        DispatcherTimer rsSettle;
+
         void StartResize(int m, POINT p)
         {
+            if (rsSettle != null && rsSettle.IsEnabled) { rsSettle.Stop(); }
             resizeMode = m; dragging = true; rsChanged = false;
             rsStartX = p.X; rsStartY = p.Y; rsStartSize = cfg.iconSize; rsStartGap = (int)Gap;
+            HidePreview();
+            panel.IsHitTestVisible = false;   // ayarlarken simgeler donar
+            // pencere en büyük boyuta yer açsın: sürerken pencere boyutu hiç değişmesin
+            double maxH = Math.Max(cfg.magnifiedSize - cfg.iconSize + 80, 80 * 1.6) + DotH + Pad * 2 + cfg.bottomGap + 46;
+            if (Height < maxH) { Height = maxH; Top = SystemParameters.PrimaryScreenHeight - maxH; }
         }
 
         bool EdgeMove()
@@ -84,14 +93,15 @@ namespace Frost
             return true;
         }
 
+        // Yalnızca hedef değer değişir; simgeler AnimTick'te her karede yumuşakça hedefe kayar (yeniden kurulum yok)
         void ResizeTo(POINT p)
         {
-            if ((DateTime.Now - rsApplied).TotalMilliseconds < 25) return;
             if (resizeMode == 1)
             {
-                int size = (int)Math.Max(32, Math.Min(80, rsStartSize + Math.Round((rsStartY - p.Y) / dpi / 2) * 2));
+                int size = (int)Math.Max(32, Math.Min(80, rsStartSize + Math.Round((rsStartY - p.Y) / dpi)));
                 if (size == cfg.iconSize) return;
-                PreviewIconSizes(size, -1);
+                int extra = Math.Max(0, cfg.magnifiedSize - cfg.iconSize);
+                cfg.iconSize = size; cfg.magnifiedSize = Math.Min(196, size + extra);
             }
             else
             {
@@ -100,20 +110,56 @@ namespace Frost
                 int gap = (int)Math.Max(2, Math.Min(40, rsStartGap + Math.Round(2 * dx / n)));
                 if (gap == (int)Gap) return;
                 cfg.iconGap = gap;
-                RecreateAll(false);
             }
-            rsApplied = DateTime.Now; rsChanged = true;
-            if (resizeMode != 0 && !IsMouseCaptured) CaptureMouse();
+            rsChanged = true;
+        }
+
+        // AnimTick her karede çağırır: zemin, boşluklar ve ayraçlar o anki simge boyutuna uyar
+        void ResizeFrame()
+        {
+            if (resizeMode == 0 && (rsSettle == null || !rsSettle.IsEnabled)) return;
+            double cur = cfg.iconSize;
+            foreach (var sl in layout) if (sl.entry != null) { cur = sl.entry.size; break; }
+            bg.Height = cur + DotH + Pad * 2;
+            bg.CornerRadius = new CornerRadius(Math.Round(bg.Height * 0.3));
+            double g = Gap;
+            foreach (UIElement c in panel.Children)
+            {
+                var fe = c as FrameworkElement;
+                if (fe == null) continue;
+                if ("sep".Equals(fe.Tag)) { fe.Width = SepW + g; fe.Height = cur + DotH; }
+                else
+                {
+                    var m = fe.Margin; double cg = m.Left + (g / 2 - m.Left) * 0.35;
+                    if (Math.Abs(cg - g / 2) < 0.2) cg = g / 2;
+                    fe.Margin = new Thickness(cg, 0, cg, 0);
+                }
+            }
         }
 
         bool EdgeUp()
         {
             if (resizeMode == 0) return false;
-            resizeMode = 0; dragging = false;
+            resizeMode = 0;
             if (IsMouseCaptured) ReleaseMouseCapture();
-            if (rsChanged) CommitIconSizes();
+            rsFreezeUntil = DateTime.Now.AddMilliseconds(400);
+            // simgeler son boyuta otursun, sonra bir kez yeniden kurulup kaydedilsin
+            if (rsSettle == null)
+            {
+                rsSettle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+                rsSettle.Tick += (s, e) =>
+                {
+                    rsSettle.Stop();
+                    dragging = false;
+                    RecreateAll(false);
+                    if (rsChanged) CommitIconSizes();
+                };
+            }
+            rsSettle.Stop(); rsSettle.Start();
             return true;
         }
+
+        public bool ResizeFrozen { get { return resizeMode != 0 || (rsSettle != null && rsSettle.IsEnabled) || DateTime.Now < rsFreezeUntil; } }
 
         // test: "size:20" ya da "gap:-30" — fare o kadar piksel sürüklenmiş gibi
         void TestEdge(string q)
@@ -123,11 +169,9 @@ namespace Frost
             POINT p; N.GetCursorPos(out p);
             rsSide = 1;
             StartResize(m, p);
-            rsApplied = DateTime.MinValue;
             if (m == 1) p.Y -= d; else p.X += d;
             ResizeTo(p);
-            resizeMode = 0; dragging = false;
-            if (rsChanged) CommitIconSizes();
+            EdgeUp();
             Log("Kenar testi " + q + ": boyut " + cfg.iconSize + ", aralık " + Gap + ", büyütme " + cfg.magnifiedSize);
         }
 
