@@ -1,4 +1,4 @@
-// Dock'un sağ köşesi: tutamak olan ayraçlar, İndirilenler yığını, küçültülen pencereler ve canlı çöp kutusu
+﻿// Dock'un sağ köşesi: tutamak olan ayraçlar, İndirilenler yığını, küçültülen pencereler ve canlı çöp kutusu
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -52,12 +52,18 @@ namespace Frost
             return null;
         }
 
+        // Boyut, ekran koordinatıyla hesaplanır (Dock büyüdükçe pencere de yer değiştirdiği için);
+        // sürüklerken yalnızca görünüm yenilenir, ayar kaydı ve ekran alanı bırakınca güncellenir.
+        int sepStartY, sepMagExtra; bool sepMoved, sepRight;
+
         bool SepDown(MouseButtonEventArgs e)
         {
             var g = FindSep(e.OriginalSource as DependencyObject);
             if (g == null) return false;
             HidePreview();
-            sepPress = g; sepPt = e.GetPosition(this); sepStart = cfg.iconSize;
+            POINT p; N.GetCursorPos(out p);
+            sepPress = g; sepStartY = p.Y; sepStart = cfg.iconSize; sepMagExtra = Math.Max(0, cfg.magnifiedSize - cfg.iconSize);
+            sepMoved = false; sepRight = e.ChangedButton == MouseButton.Right;
             CaptureMouse();
             e.Handled = true;
             return true;
@@ -66,14 +72,18 @@ namespace Frost
         bool SepMove(MouseEventArgs e)
         {
             if (sepPress == null) return false;
-            if (!IsMouseCaptured) { sepPress = null; return true; }
-            double dy = sepPt.Y - e.GetPosition(this).Y;
+            if (!IsMouseCaptured) { SepUp(); return true; }
+            POINT p; N.GetCursorPos(out p);
+            double dy = (sepStartY - p.Y) / dpi;
+            if (!sepMoved && Math.Abs(dy) < 4) return true;
+            sepMoved = true;
             int size = (int)Math.Max(32, Math.Min(80, sepStart + Math.Round(dy / 2) * 2));
-            if (size != cfg.iconSize && (DateTime.Now - sepApplied).TotalMilliseconds > 60)
+            if (size != cfg.iconSize && (DateTime.Now - sepApplied).TotalMilliseconds > 30)
             {
                 sepApplied = DateTime.Now;
-                int mag = Math.Max(size, cfg.magnifiedSize + (size - cfg.iconSize));
-                SetIconSizes(size, mag);
+                cfg.iconSize = size;
+                cfg.magnifiedSize = Math.Min(196, size + sepMagExtra);
+                RecreateAll(false);
                 CaptureMouse();
             }
             return true;
@@ -84,7 +94,24 @@ namespace Frost
             if (sepPress == null) return false;
             sepPress = null;
             if (IsMouseCaptured) ReleaseMouseCapture();
+            if (sepMoved && cfg.iconSize != sepStart) { SaveConfig(); SetAppBarPos(); RefreshRunning(); }
             return true;
+        }
+
+        // test: fare dy piksel yukarı sürüklenmiş gibi ayraç sürüklemesini çalıştırır
+        void TestSepDrag(int dy)
+        {
+            Grid g = null;
+            foreach (UIElement c in panel.Children) { var x = c as Grid; if (x != null && "sep".Equals(x.Tag)) { g = x; break; } }
+            if (g == null) { Log("Ayraç yok"); return; }
+            int before = cfg.iconSize;
+            POINT p; N.GetCursorPos(out p);
+            sepPress = g; sepStartY = p.Y + dy; sepStart = cfg.iconSize; sepMagExtra = Math.Max(0, cfg.magnifiedSize - cfg.iconSize); sepMoved = false;
+            CaptureMouse();
+            SepMove(null);
+            int mid = cfg.iconSize;
+            SepUp();
+            Log("Ayraç testi: " + before + " -> " + mid + " (kayıtlı " + cfg.iconSize + ", büyütme " + cfg.magnifiedSize + ", yakalama " + IsMouseCaptured + ")");
         }
 
         bool OverSeparator(Point wp)

@@ -649,6 +649,7 @@ namespace Frost
             PreviewMouseMove += OnMove;
             PreviewMouseLeftButtonUp += OnLeftUp;
             MouseRightButtonUp += OnRightUp;
+            PreviewMouseRightButtonDown += (s, e) => SepDown(e);   // ayraç sağ tuşla da sürüklenebilir
             MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { var en = FindEntry(e.OriginalSource as DependencyObject); if (en != null && en.Kind == "app") { Launch(en.cfg); Bounce(en); } } };
             DragOver += OnDragOver;
             Drop += OnDrop;
@@ -1521,6 +1522,7 @@ namespace Frost
                 case 41: if (corner != null) corner.TestPeek(false); break;
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
+                case 44: TestSepDrag(int.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
                     try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
                     break;
@@ -1850,7 +1852,7 @@ namespace Frost
             }
             else if (hot == null && hovering && !dragging && sepPress == null && cfg.showLabels && OverSeparator(wp))
             {
-                labelText.Text = L.T("Sağ tık: Dock ayarları  ·  Sürükle: boyut", "Right-click: Dock settings  ·  Drag: size");
+                labelText.Text = L.T("Sağ tık: Dock ayarları  ·  Yukarı/aşağı sürükle: boyut", "Right-click: Dock settings  ·  Drag up/down: size");
                 label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 Point bt = bg.TranslatePoint(new Point(0, 0), rootGrid);
                 Canvas.SetLeft(label, Math.Max(4, Math.Min(ActualWidth - label.DesiredSize.Width - 4, wp.X - label.DesiredSize.Width / 2)));
@@ -2097,6 +2099,9 @@ namespace Frost
 
         void OnRightUp(object sender, MouseButtonEventArgs e)
         {
+            bool sepDrag = sepPress != null && sepMoved;
+            SepUp();
+            if (sepDrag) { e.Handled = true; return; }   // ayraç sürüklendiyse menü açılmasın
             var en = FindEntry(e.OriginalSource as DependencyObject);
             HidePreview();
             if (en != null) EntryMenu(en); else DockMenu();
