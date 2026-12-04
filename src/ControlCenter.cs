@@ -461,13 +461,14 @@ namespace Frost
             };
             MouseMove += (s, e) => { if (Dragging) Drag(e.GetPosition(this).X); };
             MouseLeftButtonUp += (s, e) => { if (Dragging) { Dragging = false; ReleaseMouseCapture(); } e.Handled = true; };
-            MouseWheel += (s, e) => { Value = value + (e.Delta > 0 ? 0.05 : -0.05); if (Changed != null) Changed(value); e.Handled = true; };
+            MouseWheel += (s, e) => { Value = (Math.Round(value * 20) + (e.Delta > 0 ? 1 : -1)) / 20.0; if (Changed != null) Changed(value); e.Handled = true; };
         }
 
         void Drag(double x)
         {
-            Value = (x - 6) / Math.Max(1, ActualWidth - 12);
-            if (Changed != null) Changed(value);
+            double before = value;
+            Value = Math.Round((x - 6) / Math.Max(1, ActualWidth - 12) * 20) / 20.0;   // %5'lik adımlar
+            if (value != before && Changed != null) Changed(value);
         }
 
         public double Value { get { return value; } set { this.value = Math.Max(0, Math.Min(1, value)); Layout(); } }

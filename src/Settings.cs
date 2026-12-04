@@ -280,7 +280,8 @@ namespace Frost
         {
             Section(L.T("Boyut"));
             Group(
-                SliderRow(L.T("Simge boyutu"), null, 32, 80, Cfg.iconSize, v => Later(() => dock.SetIconSizes((int)v, Math.Max((int)v, Cfg.magnifiedSize)))),
+                SliderRow(L.T("Simge boyutu"), L.T("Dock'un üst kenarını sürükleyerek de değişir", "Also changes by dragging the Dock's top edge"), 32, 80, Cfg.iconSize, v => Later(() => dock.SetIconSizes((int)v, Math.Max((int)v, Cfg.magnifiedSize)))),
+                SliderRow(L.T("Simge aralığı", "Icon spacing"), L.T("Dock'un sağ ya da sol kenarını sürükleyerek de değişir", "Also changes by dragging the Dock's left or right edge"), 2, 40, Math.Max(2, Cfg.iconGap), v => Later(() => dock.SetIconGap((int)v))),
                 Row(L.T("Büyütme"), L.T("Fare üzerine gelince simgeler büyür"), Switch(Cfg.magnification, on => { Cfg.magnification = on; dock.SaveSettings(); })),
                 SliderRow(L.T("Büyütme boyutu"), null, 40, 160, Cfg.magnifiedSize, v => Later(() => dock.SetIconSizes(Cfg.iconSize, Math.Max(Cfg.iconSize, (int)v)))));
             Section(L.T("Davranış"));

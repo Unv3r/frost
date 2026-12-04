@@ -39,6 +39,7 @@ namespace Frost
     public class DockConfig
     {
         public int iconSize { get; set; }
+        public int iconGap { get; set; }      // simgeler arası boşluk (px); Dock'un yan kenarından sürüklenerek ayarlanır
         public int magnifiedSize { get; set; }
         public bool magnification { get; set; }
         public double magnifyRange { get; set; }
@@ -185,7 +186,7 @@ namespace Frost
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
             launchpadHotkey = "win";
-            iconSize = 54; magnifiedSize = 88; magnification = true; magnifyRange = 3.2;
+            iconSize = 54; iconGap = 6; magnifiedSize = 88; magnification = true; magnifyRange = 3.2;
             showLabels = true; hideTaskbar = true; reserveSpace = true; theme = "auto"; autoHide = "smart";
             bottomGap = 6; savedTaskbarState = -1; items = new List<DockItemConfig>();
         }
@@ -574,7 +575,8 @@ namespace Frost
     // ------------------------------------------------------------------ Dock penceresi
     public partial class DockWindow : Window
     {
-        const double Pad = 6, DotH = 7, Gap = 6, SepMargin = 7;
+        const double Pad = 6, DotH = 7, SepMargin = 7;
+        double Gap { get { return Math.Max(2, Math.Min(40, cfg.iconGap)); } }
         const string TrashParse = "::{645FF040-5081-101B-9F08-00AA002B30CE}";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public static readonly string Dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frost");
@@ -769,7 +771,6 @@ namespace Frost
             labelFg = B(dark ? "#FFF5F5F7" : "#FF1D1D1F");
             labelBorder = B(dark ? "#33FFFFFF" : "#1F000000");
             sepBrush = B(dark ? "#40FFFFFF" : "#30000000");
-            sepHover = B(dark ? "#B3FFFFFF" : "#8C000000");
             string xaml = MenuXaml
                 .Replace("{BG}", dark ? "#F52C2C2E" : "#FAF7F7F9")
                 .Replace("{FG}", dark ? "#FFF2F2F2" : "#FF1D1D1F")
@@ -942,7 +943,6 @@ namespace Frost
             layout.Clear();
             baseTotal = 0;
             foreach (var e in pinned) AddSlot(e);
-            sepLines.Clear();
             if (extras.Count > 0) { AddSeparator(); foreach (var e in extras) AddSlot(e); }
             AddSeparator();
             foreach (var e in minis) AddSlot(e);
@@ -1521,7 +1521,7 @@ namespace Frost
                 case 41: if (corner != null) corner.TestPeek(false); break;
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
-                case 44: { Grid sg = null; foreach (UIElement c in panel.Children) { var x = c as Grid; if (x != null && "sep".Equals(x.Tag)) { sg = x; break; } } if (sg != null) OpenSizePanel(sg); } break;
+                case 44: TestEdge(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
                     try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
                     break;
@@ -1547,7 +1547,7 @@ namespace Frost
                         var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); rtb.Render(dv);
                         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
                         using (var fs = File.Create(System.IO.Path.Combine(Dir, "dock-test.png"))) enc.Save(fs);
-                        Log("Dock: küçültülenler=" + minis.Count + " indirilenler=" + (downloads != null) + " ayraç=" + sepLines.Count);
+                        Log("Dock: küçültülenler=" + minis.Count + " indirilenler=" + (downloads != null));
                     }
                     catch (Exception ex) { Log("Dock testi: " + ex.Message); }
                     break;
@@ -1828,6 +1828,8 @@ namespace Frost
                 }
             }
 
+            UpdateEdgeCursor(wp);
+
             DockEntry hot = null;
             if (hovering && !dragging)
             {
@@ -1849,12 +1851,12 @@ namespace Frost
                 Canvas.SetTop(label, Math.Max(0, c.Y - label.DesiredSize.Height - 10));
                 FadeLabel(true);
             }
-            else if (hot == null && hovering && !dragging && cfg.showLabels && OverSeparator(wp))
+            else if (resizeMode != 0)
             {
-                labelText.Text = L.T("Tıkla ya da tekerleği çevir: boyut  ·  Sağ tık: Dock ayarları", "Click or scroll: size  ·  Right-click: Dock settings");
+                labelText.Text = resizeMode == 1 ? string.Format(L.T("Boyut: {0} px", "Size: {0} px"), cfg.iconSize) : string.Format(L.T("Aralık: {0} px", "Spacing: {0} px"), (int)Gap);
                 label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 Point bt = bg.TranslatePoint(new Point(0, 0), rootGrid);
-                Canvas.SetLeft(label, Math.Max(4, Math.Min(ActualWidth - label.DesiredSize.Width - 4, wp.X - label.DesiredSize.Width / 2)));
+                Canvas.SetLeft(label, Math.Max(4, Math.Min(ActualWidth - label.DesiredSize.Width - 4, bt.X + bg.ActualWidth / 2 - label.DesiredSize.Width / 2)));
                 Canvas.SetTop(label, Math.Max(0, bt.Y - label.DesiredSize.Height - 10));
                 FadeLabel(true);
             }
@@ -2043,7 +2045,7 @@ namespace Frost
 
         void OnLeftDown(object sender, MouseButtonEventArgs e)
         {
-            if (SepDown(e)) return;
+            if (EdgeDown(e)) return;
             var en = FindEntry(e.OriginalSource as DependencyObject);
             if (en == null) return;
             HidePreview();
@@ -2054,6 +2056,7 @@ namespace Frost
 
         void OnMove(object sender, MouseEventArgs e)
         {
+            if (EdgeMove()) return;
             if (pressEntry == null || !IsMouseCaptured) return;
             Point p = e.GetPosition(this);
             if (!dragging && pressEntry.pinned && (Math.Abs(p.X - pressPt.X) > 8 || Math.Abs(p.Y - pressPt.Y) > 8)) dragging = true;
@@ -2078,6 +2081,7 @@ namespace Frost
 
         void OnLeftUp(object sender, MouseButtonEventArgs e)
         {
+            if (EdgeUp()) { e.Handled = true; return; }
             if (IsMouseCaptured) ReleaseMouseCapture();
             var en = pressEntry;
             pressEntry = null;

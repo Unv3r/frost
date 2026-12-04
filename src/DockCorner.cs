@@ -15,61 +15,120 @@ namespace Frost
 {
     public partial class DockWindow
     {
-        const double SepW = 19;   // ayracın tıklanabilir genişliği
+        const double SepW = 8;    // bölümler arasındaki ek boşluk
 
-        // ---------------------------------------------------------- ayraç = tutamak
-        // Tık: küçük boyut paneli (kaydırıcılar). Tekerlek: boyutu adım adım değiştirir. Sağ tık: Dock menüsü.
-        readonly List<Border> sepLines = new List<Border>();
-        Brush sepHover;
-        DockSizePanel sizePanel;
-        DispatcherTimer sizeCommit;
-
+        // ---------------------------------------------------------- bölüm arası boşluk
         void AddSeparator()
         {
-            layout.Add(new Slot { entry = null, center = baseTotal + SepW / 2 });
-            baseTotal += SepW;
-            var line = new Border
-            {
-                Width = 2, CornerRadius = new CornerRadius(1), Height = cfg.iconSize * 0.62, Background = sepBrush,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, DotH + cfg.iconSize * 0.19)
-            };
-            var hit = new Grid { Width = SepW, Height = cfg.iconSize + DotH, Background = HitBrush, VerticalAlignment = VerticalAlignment.Bottom, Tag = "sep", Cursor = Cursors.Hand };
-            hit.Children.Add(line);
-            hit.MouseEnter += (s, e) => { line.Background = sepHover ?? sepBrush; line.BeginAnimation(HeightProperty, new DoubleAnimation(cfg.iconSize * 0.78, TimeSpan.FromMilliseconds(140))); };
-            hit.MouseLeave += (s, e) => { line.Background = sepBrush; line.BeginAnimation(HeightProperty, new DoubleAnimation(cfg.iconSize * 0.62, TimeSpan.FromMilliseconds(160))); };
-            hit.MouseWheel += (s, e) => { e.Handled = true; PreviewIconSizes(cfg.iconSize + (e.Delta > 0 ? 4 : -4), -1); CommitIconSizesSoon(); };
-            sepLines.Add(line);
-            panel.Children.Add(hit);
+            double w = SepW + Gap;
+            layout.Add(new Slot { entry = null, center = baseTotal + w / 2 });
+            baseTotal += w;
+            panel.Children.Add(new Grid { Width = w, Height = cfg.iconSize + DotH, Background = HitBrush, VerticalAlignment = VerticalAlignment.Bottom, Tag = "sep" });
         }
 
-        static Grid FindSep(DependencyObject d)
+        // ---------------------------------------------------------- kenardan boyutlandırma
+        // Üst kenar: simge boyutu. Sağ / sol kenar: simgeler arası boşluk. Sürerken büyütme kapalı,
+        // görünüm anında yenilenir; ayar ve ekran alanı bırakınca kaydedilir.
+        int resizeMode;          // 0 yok, 1 boyut, 2 aralık
+        int rsStartX, rsStartY, rsStartSize, rsStartGap, rsSide;
+        DateTime rsApplied;
+        bool rsChanged;
+        const double EdgeBand = 6;
+
+        int EdgeAt(Point wp)
         {
-            while (d != null)
-            {
-                var g = d as Grid;
-                if (g != null && "sep".Equals(g.Tag)) return g;
-                d = (d is Visual) ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
-            }
-            return null;
+            if (bg == null || bg.ActualWidth <= 0 || !shownState || menuOpen) return 0;
+            Point tl = bg.TranslatePoint(new Point(0, 0), rootGrid);
+            double r = tl.X + bg.ActualWidth, b = tl.Y + bg.ActualHeight;
+            bool inX = wp.X >= tl.X - EdgeBand && wp.X <= r + EdgeBand;
+            bool inY = wp.Y >= tl.Y - EdgeBand && wp.Y <= b + EdgeBand;
+            if (inY && wp.Y > tl.Y + EdgeBand && (Math.Abs(wp.X - tl.X) <= EdgeBand || Math.Abs(wp.X - r) <= EdgeBand)) return 2;
+            if (inX && Math.Abs(wp.Y - tl.Y) <= EdgeBand) return 1;
+            return 0;
         }
 
-        bool SepDown(MouseButtonEventArgs e)
+        Cursor edgeCursor;
+        void UpdateEdgeCursor(Point wp)
         {
-            var g = FindSep(e.OriginalSource as DependencyObject);
-            if (g == null) return false;
+            int m = resizeMode != 0 ? resizeMode : (dragging || pressEntry != null ? 0 : EdgeAt(wp));
+            var c = m == 1 ? Cursors.SizeNS : m == 2 ? Cursors.SizeWE : null;
+            if (c != edgeCursor) { edgeCursor = c; Cursor = c; }
+        }
+
+        bool EdgeDown(MouseButtonEventArgs e)
+        {
+            int m = EdgeAt(e.GetPosition(rootGrid));
+            if (m == 0) return false;
+            HidePreview();
+            POINT p; N.GetCursorPos(out p);
+            Point tl = bg.TranslatePoint(new Point(0, 0), rootGrid);
+            rsSide = e.GetPosition(rootGrid).X < tl.X + bg.ActualWidth / 2 ? -1 : 1;
+            StartResize(m, p);
+            CaptureMouse();
             e.Handled = true;
-            OpenSizePanel(g);
             return true;
         }
 
-        void OpenSizePanel(Grid sep)
+        void StartResize(int m, POINT p)
         {
-            HidePreview();
-            if (sizePanel == null) sizePanel = new DockSizePanel(this);
-            if (sizePanel.IsOpen) { sizePanel.HidePanel(); return; }
-            Point c = sep.PointToScreen(new Point(sep.ActualWidth / 2, 0));
-            sizePanel.ShowAt(c.X / dpi - DockSizePanel.W / 2, SystemParameters.PrimaryScreenHeight - 80 - 20 - 26 - DockSizePanel.H);
+            resizeMode = m; dragging = true; rsChanged = false;
+            rsStartX = p.X; rsStartY = p.Y; rsStartSize = cfg.iconSize; rsStartGap = (int)Gap;
+        }
+
+        bool EdgeMove()
+        {
+            if (resizeMode == 0) return false;
+            if (!IsMouseCaptured) { EdgeUp(); return true; }
+            POINT p; N.GetCursorPos(out p);
+            ResizeTo(p);
+            return true;
+        }
+
+        void ResizeTo(POINT p)
+        {
+            if ((DateTime.Now - rsApplied).TotalMilliseconds < 25) return;
+            if (resizeMode == 1)
+            {
+                int size = (int)Math.Max(32, Math.Min(80, rsStartSize + Math.Round((rsStartY - p.Y) / dpi / 2) * 2));
+                if (size == cfg.iconSize) return;
+                PreviewIconSizes(size, -1);
+            }
+            else
+            {
+                int n = Math.Max(1, layout.Count);
+                double dx = (p.X - rsStartX) / dpi * rsSide;          // Dock ortalı: kenar dx kayarsa genişlik 2·dx değişir
+                int gap = (int)Math.Max(2, Math.Min(40, rsStartGap + Math.Round(2 * dx / n)));
+                if (gap == (int)Gap) return;
+                cfg.iconGap = gap;
+                RecreateAll(false);
+            }
+            rsApplied = DateTime.Now; rsChanged = true;
+            if (resizeMode != 0 && !IsMouseCaptured) CaptureMouse();
+        }
+
+        bool EdgeUp()
+        {
+            if (resizeMode == 0) return false;
+            resizeMode = 0; dragging = false;
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            if (rsChanged) CommitIconSizes();
+            return true;
+        }
+
+        // test: "size:20" ya da "gap:-30" — fare o kadar piksel sürüklenmiş gibi
+        void TestEdge(string q)
+        {
+            var parts = q.Split(':');
+            int m = parts[0] == "gap" ? 2 : 1, d = int.Parse(parts[1]);
+            POINT p; N.GetCursorPos(out p);
+            rsSide = 1;
+            StartResize(m, p);
+            rsApplied = DateTime.MinValue;
+            if (m == 1) p.Y -= d; else p.X += d;
+            ResizeTo(p);
+            resizeMode = 0; dragging = false;
+            if (rsChanged) CommitIconSizes();
+            Log("Kenar testi " + q + ": boyut " + cfg.iconSize + ", aralık " + Gap + ", büyütme " + cfg.magnifiedSize);
         }
 
         // Sürerken yalnızca görünüm yenilenir; kayıt ve ekran alanı en sonda bir kez
@@ -84,32 +143,15 @@ namespace Frost
             RecreateAll(false);
         }
 
+        public void SetIconGap(int gap)
+        {
+            cfg.iconGap = Math.Max(2, Math.Min(40, gap));
+            RecreateAll(false); CommitIconSizes();
+        }
+
         public void CommitIconSizes()
         {
-            if (sizeCommit != null) sizeCommit.Stop();
             SaveConfig(); SetAppBarPos(); RefreshRunning();
-        }
-
-        void CommitIconSizesSoon()
-        {
-            if (sizeCommit == null)
-            {
-                sizeCommit = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-                sizeCommit.Tick += (s, e) => CommitIconSizes();
-            }
-            sizeCommit.Stop(); sizeCommit.Start();
-        }
-
-        bool OverSeparator(Point wp)
-        {
-            foreach (UIElement c in panel.Children)
-            {
-                var g = c as Grid;
-                if (g == null || !"sep".Equals(g.Tag)) continue;
-                Point p = g.TranslatePoint(new Point(0, 0), rootGrid);
-                if (wp.X >= p.X && wp.X <= p.X + g.ActualWidth && wp.Y >= p.Y - 4) return true;
-            }
-            return false;
         }
 
         // ---------------------------------------------------------- İndirilenler yığını
@@ -419,72 +461,5 @@ namespace Frost
             RefreshTrash();
             if (trash != null && trash.img.Source != before) Crumple(trash);
         }
-    }
-}
-
-namespace Frost
-{
-    // Dock ayracına tıklayınca açılan küçük panel: simge boyutu ve büyütme kaydırıcıları
-    public class DockSizePanel : FrostPanel
-    {
-        public const double W = 280, H = 150;
-        readonly FrostSlider size, mag;
-        readonly TextBlock sizeVal, magVal;
-        bool changed;
-
-        public DockSizePanel(DockWindow d) : base(d, "Frost Dock Boyutu")
-        {
-            Width = W; SizeToContent = SizeToContent.Height;
-            var sp = new StackPanel { Margin = new Thickness(16, 12, 16, 14) };
-            sizeVal = T("", 12, fg2, FontWeights.Normal); magVal = T("", 12, fg2, FontWeights.Normal);
-            sp.Children.Add(Head(L.T("Boyut", "Size"), sizeVal));
-            size = new FrostSlider("\uE740", fg, dark);
-            size.Changed += v => Apply();
-            sp.Children.Add(size);
-            var h2 = Head(L.T("Büyütme", "Magnification"), magVal); h2.Margin = new Thickness(0, 12, 0, 0);
-            sp.Children.Add(h2);
-            mag = new FrostSlider("\uE8A3", fg, dark);
-            mag.Changed += v => Apply();
-            sp.Children.Add(mag);
-            frame.Child = sp;
-        }
-
-        Grid Head(string text, TextBlock val)
-        {
-            var g = new Grid();
-            g.Children.Add(T(text, 12.5, fg, FontWeights.SemiBold));
-            val.HorizontalAlignment = HorizontalAlignment.Right;
-            g.Children.Add(val);
-            return g;
-        }
-
-        int SizeOf(double v) { return 32 + (int)Math.Round(v * 48 / 2) * 2; }
-
-        void Apply()
-        {
-            int s = SizeOf(size.Value);
-            int m = (int)Math.Round(s + mag.Value * Math.Max(0, 160 - s));
-            changed = true;
-            dock.PreviewIconSizes(s, m);
-            Labels();
-        }
-
-        void Labels()
-        {
-            var c = dock.Config;
-            sizeVal.Text = c.iconSize + " px";
-            magVal.Text = c.magnifiedSize <= c.iconSize ? L.T("Kapalı", "Off") : c.magnifiedSize + " px";
-        }
-
-        protected override void OnBeforeShow()
-        {
-            var c = dock.Config;
-            changed = false;
-            size.Value = (c.iconSize - 32) / 48.0;
-            mag.Value = Math.Max(0, Math.Min(1, (c.magnifiedSize - c.iconSize) / (double)Math.Max(1, 160 - c.iconSize)));
-            Labels();
-        }
-
-        protected override void OnHidden() { if (changed) { changed = false; dock.CommitIconSizes(); } }
     }
 }
