@@ -230,7 +230,11 @@ namespace Frost
                 dlDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
                 dlDebounce.Tick += (s, e) => { dlDebounce.Stop(); RefreshDownloads(); };
                 dlWatch = new FileSystemWatcher(DownloadsDir) { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
-                FileSystemEventHandler h = (s, e) => Dispatcher.BeginInvoke(new Action(() => { dlDebounce.Stop(); dlDebounce.Start(); }));
+                FileSystemEventHandler h = (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    dlDebounce.Stop(); dlDebounce.Start();
+                    if (e != null && e.ChangeType == WatcherChangeTypes.Created && badges != null) badges.Poke();   // yeni indirme: çubuk hemen çıksın
+                }));
                 dlWatch.Created += h; dlWatch.Deleted += h; dlWatch.Changed += h;
                 dlWatch.Renamed += (s, e) => h(s, null);
                 dlWatch.EnableRaisingEvents = true;
@@ -242,6 +246,17 @@ namespace Frost
         {
             try { if (dlWatch != null) { dlWatch.EnableRaisingEvents = false; dlWatch.Dispose(); } } catch { }
             dlWatch = null;
+        }
+
+        public DockEntry DownloadsEntry { get { return downloads; } }
+        public DockBadges Badges { get { return badges; } }
+
+        // tek zıplama (indirme bitti)
+        public void BounceOnce(DockEntry e)
+        {
+            if (e == null || e.bounce == null) return;
+            var a = new DoubleAnimation(0, -cfg.iconSize * 0.35, TimeSpan.FromMilliseconds(260)) { AutoReverse = true, EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+            e.bounce.BeginAnimation(TranslateTransform.YProperty, a);
         }
 
         void RefreshDownloads()

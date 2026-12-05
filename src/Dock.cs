@@ -56,6 +56,7 @@ namespace Frost
         public string launchpadHotkey { get; set; }   // win | f4 | ctrl+space | alt+space | none
         public bool menuBar { get; set; }
         public bool menuBarAutoHide { get; set; }
+        public bool menuTray { get; set; }            // menü çubuğunda sistem tepsisi paneli (Frost'un tepsi penceresiyle)
         public bool menuWifi { get; set; }            // menü çubuğunda ayrı Wi-Fi simgesi (varsayılan kapalı: Kontrol Merkezi'nde var)
         public bool menuSound { get; set; }           // menü çubuğunda ayrı ses simgesi
         public bool glass { get; set; }
@@ -184,7 +185,7 @@ namespace Frost
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
             minimizeToCorner = dockDownloads = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
-            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; missionHotkey = true; workspaceLaunch = true;
+            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; menuTray = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
@@ -263,6 +264,19 @@ namespace Frost
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
+        // Windows'un görev çubuğu (Frost'un kendi tepsi penceresi de "Shell_TrayWnd" adını taşır; o atlanır)
+        public static IntPtr FindTaskbar()
+        {
+            uint self = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            IntPtr h = IntPtr.Zero;
+            while ((h = FindWindowEx(IntPtr.Zero, h, "Shell_TrayWnd", null)) != IntPtr.Zero)
+            {
+                uint pid; GetWindowThreadProcessId(h, out pid);
+                if (pid != self) return h;
+            }
+            return IntPtr.Zero;
+        }
         [DllImport("user32.dll", EntryPoint = "GetCursorPos")] static extern bool GetCursorPosRaw(out POINT p);
         [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] static extern int GetSystemMetricsRaw(int i);
         static POINT lastCursor; static bool haveCursor;
@@ -1103,7 +1117,7 @@ namespace Frost
 
         void HideTaskbar()
         {
-            IntPtr tray = N.FindWindow("Shell_TrayWnd", null);
+            IntPtr tray = N.FindTaskbar();
             if (tray == IntPtr.Zero) return;
             var d = Abd(); d.hWnd = tray;
             int st = (int)N.SHAppBarMessage(4, ref d);   // ABM_GETSTATE
@@ -1115,7 +1129,7 @@ namespace Frost
 
         void ShowTaskbar()
         {
-            IntPtr tray = N.FindWindow("Shell_TrayWnd", null);
+            IntPtr tray = N.FindTaskbar();
             if (tray != IntPtr.Zero)
             {
                 if (cfg.savedTaskbarState >= 0)
@@ -1185,7 +1199,7 @@ namespace Frost
             IntPtr fg = N.GetForegroundWindow();
             if (!IsShellOrSelf(fg)) lastFg = fg;
             if (WindowState != WindowState.Normal) { WindowState = WindowState.Normal; Reposition(); }   // "Masaüstünü göster" vb. küçültmelere karşı
-            IntPtr tray = N.FindWindow("Shell_TrayWnd", null);
+            IntPtr tray = N.FindTaskbar();
             taskbarRevealed = tray != IntPtr.Zero && (DateTime.Now < revealUntil || (fg == tray && revealUntil > DateTime.MinValue));
             if (!taskbarRevealed) revealUntil = DateTime.MinValue;
             if (cfg.hideTaskbar && !taskbarRevealed && tray != IntPtr.Zero && N.IsWindowVisible(tray)) N.ShowWindow(tray, 0);
@@ -1538,6 +1552,9 @@ namespace Frost
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
                 case 45: SystemHud.ShowVolume(Audio.Level, Audio.Muted); break;
+                case 48: Log("Tepsi: " + (TrayHost.Running ? "açık" : "kapalı") + ", ilk görev çubuğu bizim mi: " + (N.FindWindow("Shell_TrayWnd", null) != N.FindTaskbar()) + ", simgeler: " + string.Join(" | ", TrayHost.Snapshot().Select(i => i.name + " [" + i.tip.Replace((char)10, '/') + "] v" + i.version))); break;
+                case 49: ToggleTray(SystemParameters.PrimaryScreenWidth - 320); break;
+                case 47: { double f; DownloadProgress.TestFraction = double.TryParse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f) ? f : -2; if (badges != null) badges.Poke(); break; }
                 case 46: SystemHud.ShowBrightness(70); break;
                 case 44: TestEdge(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
@@ -1663,7 +1680,7 @@ namespace Frost
         // Windows görev çubuğunu (sistem tepsisi simgeleri için) kısa süreliğine gösterir
         public void RevealTaskbar()
         {
-            IntPtr tray = N.FindWindow("Shell_TrayWnd", null);
+            IntPtr tray = N.FindTaskbar();
             if (tray == IntPtr.Zero) return;
             revealUntil = DateTime.Now.AddSeconds(6);
             taskbarRevealed = true;
@@ -1687,8 +1704,24 @@ namespace Frost
             return w.exe != null ? FileDesc(w.exe) : (w.title ?? "");
         }
 
+        TrayPanel trayPanel;
+        public void ToggleTray(double x)
+        {
+            if (!TrayHost.Running) { RevealTaskbar(); return; }
+            try { if (trayPanel == null) trayPanel = new TrayPanel(this); trayPanel.Toggle(x); }
+            catch (Exception ex) { Log("Tepsi paneli: " + ex); }
+        }
+
+        public void SetMenuTray(bool on)
+        {
+            cfg.menuTray = on; SaveConfig();
+            if (on && menubar != null) TrayHost.Start();
+            if (!on) { if (trayPanel != null) trayPanel.HidePanel(); TrayHost.Stop(); }
+        }
+
         void StartMenuBar()
         {
+            if (cfg.menuTray) { try { TrayHost.Start(); } catch (Exception tEx) { Log("Tepsi: " + tEx.Message); } }
             if (menubar != null) return;
             try { menubar = new MenuBarWindow(this); menubar.Show(); }
             catch (Exception ex) { Log("Menü çubuğu açılamadı: " + ex); menubar = null; }
@@ -1702,6 +1735,7 @@ namespace Frost
 
         void StopMenuBar()
         {
+            try { if (trayPanel != null) trayPanel.HidePanel(); TrayHost.Stop(); } catch { }
             if (menubar == null) return;
             try { menubar.Shutdown(); } catch { }
             menubar = null;

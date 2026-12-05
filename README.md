@@ -49,6 +49,9 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | **Rounded screen corners** | The four corners of the screen are softly rounded. Click-through, kept out of screenshots, hidden in full-screen games and videos. |
 | **Menu bar follows the wallpaper** | Light bar with dark text over a bright wallpaper, dark bar with light text over a dark one. |
 | **Smooth panels** | Spotlight, Control Center, the calendar and other panels grow with a light spring and shrink away when closed. |
+| **Volume and brightness HUD** | The volume keys show a small card at the top right instead of Windows' flyout (5% steps, 1% with Shift); changes from headphones, other apps or laptop brightness keys show it too. |
+| **System tray in the menu bar** | Apps running in the background (Steam, Discord, OneDrive…) are listed with their own icons in a menu bar panel: click opens, right-click shows the app's own menu. Frost keeps a hidden tray window that passes everything on to Windows, so the Windows tray stays complete if Frost quits. |
+| **Download progress** | While a browser download is running, the Downloads stack in the Dock shows a progress bar (sizes from Chrome, Edge, Brave, Vivaldi or Opera, read-only); it bounces once when the downloads finish. |
 | **Startup greeting** | When you sign in, "hello" is written by hand over the blurred wallpaper, then the desktop opens. |
 | **Animated wallpaper** | *Aurora*: slowly flowing clouds of color that change through the day; *Drift*: the current wallpaper slowly zooms and pans. Sits behind the desktop icons, pauses when nobody can see it and (optionally) on battery. The accent color and menu bar follow its colors. |
 | **More widgets** | Reminders (add one by typing "3:30pm meeting" and pressing Enter) and battery with connected Bluetooth devices and their battery level. |

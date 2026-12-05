@@ -321,6 +321,8 @@ namespace Frost
                     Switch(Cfg.calendarPanel, on => { Cfg.calendarPanel = on; dock.SaveSettings(); })),
                 Row(L.T("Saatte saniyeleri göster"), null, Switch(Cfg.clockSeconds, on => { Cfg.clockSeconds = on; dock.SaveSettings(); })),
                 Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })),
+                Row(L.T("Menü çubuğunda sistem tepsisi", "System tray in the menu bar"), L.T("Arka planda çalışan uygulamalar (Steam, Discord, OneDrive…) menü çubuğundaki düğmeden açılan bir panelde listelenir: tıklayınca açılır, sağ tıklayınca uygulamanın kendi menüsü çıkar. Kapalıyken düğme Windows görev çubuğunu gösterir.", "Apps running in the background (Steam, Discord, OneDrive…) are listed in a panel from the menu bar button: click to open, right-click for the app's own menu. When off, the button shows the Windows taskbar."),
+                    Switch(Cfg.menuTray, on => dock.SetMenuTray(on))),
                 Row(L.T("Wi-Fi simgesini göster", "Show Wi-Fi icon"), L.T("Ağ bağlantısı Kontrol Merkezi'nde de var. Tıklayınca kullanılabilir ağlar açılır.", "Network is also in Control Center. Click to see available networks."),
                     Switch(Cfg.menuWifi, on => { Cfg.menuWifi = on; dock.SaveSettings(); dock.ApplyMenuStatusIcons(); })),
                 Row(L.T("Ses simgesini göster", "Show sound icon"), L.T("Ses Kontrol Merkezi'nde de var. Simgenin üzerinde tekerlekle ses değişir.", "Sound is also in Control Center. Scroll over the icon to change the volume."),

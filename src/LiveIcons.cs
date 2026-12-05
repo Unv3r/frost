@@ -1,4 +1,4 @@
-// Dock'ta canlı simgeler: Windows bildirim rozetleri (okunmamış sayısı), tarayıcıda süren indirmeler ve takvim simgesinde bugünün tarihi.
+﻿// Dock'ta canlı simgeler: Windows bildirim rozetleri (okunmamış sayısı), tarayıcıda süren indirmeler ve takvim simgesinde bugünün tarihi.
 // Rozetler Windows'un kendi bildirim veritabanından, Windows'la gelen winsqlite3.dll ile salt okunur açılarak okunur.
 using System;
 using System.Collections.Generic;
@@ -100,6 +100,100 @@ namespace Frost
         }
     }
 
+    // İndirilenler yığınındaki ilerleme çubuğu için: süren indirmelerin toplam ilerlemesi.
+    // Alınan bayt .crdownload dosyasının o anki boyutundan; toplam boyut Chromium tarayıcılarının (Chrome, Edge,
+    // Brave, Vivaldi, Opera) History veritabanından, salt okunur ve kilitlemeden okunur. Firefox (.part) toplam
+    // boyutu bildirmez: o zaman çubuk belirsiz (kayan) olur.
+    public static class DownloadProgress
+    {
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_open_v2(byte[] f, out IntPtr db, int flags, IntPtr vfs);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int n, out IntPtr st, IntPtr tail);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_step(IntPtr st);
+        [DllImport("winsqlite3.dll")] static extern IntPtr sqlite3_column_text16(IntPtr st, int i);
+        [DllImport("winsqlite3.dll")] static extern long sqlite3_column_int64(IntPtr st, int i);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_finalize(IntPtr st);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_close(IntPtr db);
+        static byte[] U(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
+
+        static readonly Dictionary<string, long> totals = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        static DateTime lastQuery = DateTime.MinValue;
+        public static double TestFraction = -2;   // test: -2 kapalı, -1 belirsiz, 0..1 sabit ilerleme
+
+        // count: süren indirme sayısı; dönen değer 0..1 ya da -1 (toplam boyut bilinmiyor)
+        public static double Read(out int count)
+        {
+            count = 0;
+            if (TestFraction > -2) { count = 1; return TestFraction; }
+            var parts = new List<FileInfo>();
+            try
+            {
+                var cut = DateTime.Now.AddMinutes(-3);
+                foreach (var f in new DirectoryInfo(ActiveDownloads.Folder).EnumerateFiles())
+                {
+                    string ext = f.Extension.ToLowerInvariant();
+                    if ((ext == ".crdownload" || ext == ".part") && f.LastWriteTime >= cut) parts.Add(f);
+                }
+            }
+            catch { }
+            count = parts.Count;
+            if (count == 0) { totals.Clear(); return -1; }
+            if (parts.Any(f => f.Extension.Equals(".crdownload", StringComparison.OrdinalIgnoreCase) && !totals.ContainsKey(f.FullName)) && (DateTime.Now - lastQuery).TotalSeconds >= 2)
+            {
+                lastQuery = DateTime.Now;
+                QueryTotals();
+            }
+            long got = 0, all = 0;
+            foreach (var f in parts)
+            {
+                long t;
+                if (!totals.TryGetValue(f.FullName, out t) || t <= 0) continue;
+                got += Math.Min(f.Length, t); all += t;
+            }
+            return all > 0 ? (double)got / all : -1;
+        }
+
+        static IEnumerable<string> HistoryFiles()
+        {
+            string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ra = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var roots = new[] { System.IO.Path.Combine(la, @"Google\Chrome\User Data"), System.IO.Path.Combine(la, @"Microsoft\Edge\User Data"), System.IO.Path.Combine(la, @"BraveSoftware\Brave-Browser\User Data"), System.IO.Path.Combine(la, @"Vivaldi\User Data") };
+            foreach (var r in roots)
+            {
+                string[] dirs;
+                try { if (!Directory.Exists(r)) continue; dirs = Directory.GetDirectories(r); } catch { continue; }
+                foreach (var d in dirs)
+                {
+                    string n = System.IO.Path.GetFileName(d);
+                    if (n != "Default" && !n.StartsWith("Profile ")) continue;
+                    string h = System.IO.Path.Combine(d, "History");
+                    if (File.Exists(h)) yield return h;
+                }
+            }
+            string opera = System.IO.Path.Combine(ra, @"Opera Software\Opera Stable\History");
+            if (File.Exists(opera)) yield return opera;
+        }
+
+        static void QueryTotals()
+        {
+            foreach (var h in HistoryFiles())
+            {
+                IntPtr db = IntPtr.Zero, st = IntPtr.Zero;
+                try
+                {
+                    // immutable=1: tarayıcının kilidine dokunmadan, salt okunur
+                    if (sqlite3_open_v2(U("file:" + h.Replace('\\', '/') + "?mode=ro&immutable=1"), out db, 0x01 | 0x40, IntPtr.Zero) != 0) continue;
+                    if (sqlite3_prepare_v2(db, U("select current_path, total_bytes from downloads where state = 0 and total_bytes > 0"), -1, out st, IntPtr.Zero) != 0) continue;
+                    while (sqlite3_step(st) == 100)
+                    {
+                        string p = Marshal.PtrToStringUni(sqlite3_column_text16(st, 0));
+                        if (!string.IsNullOrEmpty(p)) totals[p] = sqlite3_column_int64(st, 1);
+                    }
+                }
+                catch { }
+                finally { if (st != IntPtr.Zero) sqlite3_finalize(st); if (db != IntPtr.Zero) sqlite3_close(db); }
+            }
+        }
+    }
+
     public static class CalendarIcon
     {
         static ImageSource cache; static DateTime cacheDay;
@@ -158,15 +252,81 @@ namespace Frost
             bool badges = dock.Config.dockBadges;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                Dictionary<string, string> map = null; int cr = 0, ff = 0;
+                Dictionary<string, string> map = null; int cr = 0, ff = 0, dlCount = 0; double frac = -1;
                 try { if (badges) { map = NotificationBadges.Read(); ActiveDownloads.Count(out cr, out ff); } }
                 catch { }
+                try { frac = DownloadProgress.Read(out dlCount); } catch { }
                 dock.Dispatcher.BeginInvoke(new Action(() =>
                 {
                     busy = false;
                     try { Show(map, cr, ff); } catch (Exception ex) { DockWindow.Log("Dock rozetleri: " + ex.Message); }
+                    try { ShowProgress(dlCount, frac); } catch (Exception ex) { DockWindow.Log("İndirme ilerlemesi: " + ex.Message); }
                 }));
             });
+        }
+
+        int lastDlCount;
+        public void Poke() { Refresh(); }
+
+        // İndirilenler yığınının altında ilerleme çubuğu; indirmeler bitince yığın bir kez zıplar
+        void ShowProgress(int count, double frac)
+        {
+            timer.Interval = TimeSpan.FromSeconds(count > 0 ? 1 : 4);
+            var e = dock.DownloadsEntry;
+            if (e == null) { lastDlCount = count; return; }
+            Border bar = null;
+            foreach (var c in e.root.Children) { var x = c as Border; if (x != null && (x.Tag as string) == "dlp") bar = x; }
+            if (count == 0)
+            {
+                if (bar != null)
+                {
+                    var b2 = bar;
+                    var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
+                    fade.Completed += (s, a) => e.root.Children.Remove(b2);
+                    b2.BeginAnimation(UIElement.OpacityProperty, fade);
+                    b2.Tag = "dlp-gone";
+                }
+                if (lastDlCount > 0) dock.BounceOnce(e);
+                lastDlCount = 0;
+                return;
+            }
+            lastDlCount = count;
+            double trackW = Math.Max(16, e.size * 0.68);
+            Rectangle fill;
+            if (bar == null)
+            {
+                fill = new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF)), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+                bar = new Border
+                {
+                    Tag = "dlp", Height = 6, Width = trackW, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x2A, 0x2A, 0x2E)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0.5),
+                    ClipToBounds = true, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 3), IsHitTestVisible = false, Child = fill, Opacity = 0
+                };
+                Grid.SetRow(bar, 0);
+                e.root.Children.Add(bar);
+                bar.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
+            }
+            else fill = (Rectangle)bar.Child;
+            bar.Width = trackW;
+            double inner = trackW - 1;
+            if (frac < 0)
+            {
+                // toplam boyut bilinmiyor: kısa bir parça ileri geri kayar
+                if (!(fill.RenderTransform is TranslateTransform))
+                {
+                    fill.BeginAnimation(FrameworkElement.WidthProperty, null);
+                    fill.Width = Math.Max(8, inner * 0.3);
+                    var tt = new TranslateTransform(); fill.RenderTransform = tt;
+                    tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, inner - fill.Width, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
+                }
+            }
+            else
+            {
+                if (fill.RenderTransform is TranslateTransform) { fill.RenderTransform = null; fill.Width = 0; }
+                double w = Math.Max(3, inner * Math.Min(1, frac));
+                fill.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(600)));
+            }
         }
 
         static readonly string[] Chromium = { "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe", "launcher.exe" };

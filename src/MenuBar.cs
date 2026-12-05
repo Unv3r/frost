@@ -192,7 +192,7 @@ namespace Frost
         StackPanel left, right;
         TextBlock focusGlyph, focusText; Border focusItem;
         TextBlock appText, clockText, langText, volGlyph, netGlyph, batGlyph, batText;
-        FrameworkElement netItem, volItem;
+        FrameworkElement netItem, volItem, trayItem;
         Border langItem, batItem, statsItem;
         TextBlock statsText;
         readonly SysStats stats = new SysStats();
@@ -317,7 +317,8 @@ namespace Frost
             statsItem.Visibility = Visibility.Collapsed;
             right.Children.Add(statsItem);
 
-            right.Children.Add(Item(Glyph("", 15), b => dock.RevealTaskbar(), null));                       // sistem tepsisi
+            trayItem = Item(Glyph("", 15), b => dock.ToggleTray(b.PointToScreen(new Point(0, 0)).X / dpi - 8), null);   // sistem tepsisi: Frost paneli (kapalıysa Windows görev çubuğu)
+            right.Children.Add(trayItem);
             langText = Text("TR", false); langText.FontSize = 12.5; langText.FontWeight = FontWeights.SemiBold;
             langItem = Item(langText, b => DockWindow.SendCombo(0x5B, 0x20), null);                               // Win+Space
             right.Children.Add(langItem);
@@ -359,6 +360,15 @@ namespace Frost
         void Refresh()
         {
             if (clockText == null) return;
+            try
+            {
+                if (trayItem != null && trayItem.IsVisible)
+                {
+                    var tl = trayItem.PointToScreen(new Point(0, 0));
+                    TrayHost.Anchor = new Int32Rect((int)tl.X, (int)tl.Y, (int)(trayItem.ActualWidth * dpi), (int)(trayItem.ActualHeight * dpi));
+                }
+            }
+            catch { }
             clockText.Text = DateTime.Now.ToString(dock.Config.clockSeconds ? "ddd d MMM   HH:mm:ss" : "ddd d MMM   HH:mm", Tr);
             if (batText != null) batText.Visibility = dock.Config.batteryPercent ? Visibility.Visible : Visibility.Collapsed;
             if (tick % 2 == 0) UpdateVolume();
