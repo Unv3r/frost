@@ -325,6 +325,16 @@ namespace Frost
                 Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })),
                 Row(L.T("Menü çubuğunda sistem tepsisi", "System tray in the menu bar"), L.T("Arka planda çalışan uygulamalar (Steam, Discord, OneDrive…) menü çubuğundaki düğmeden açılan bir panelde listelenir: tıklayınca açılır, sağ tıklayınca uygulamanın kendi menüsü çıkar. Kapalıyken düğme Windows görev çubuğunu gösterir.", "Apps running in the background (Steam, Discord, OneDrive…) are listed in a panel from the menu bar button: click to open, right-click for the app's own menu. When off, the button shows the Windows taskbar."),
                     Switch(Cfg.menuTray, on => dock.SetMenuTray(on))),
+                Row(L.T("Sıradaki takvim etkinliği", "Next calendar event"), L.T("Saatin yanında 12 saat içindeki ilk etkinlik: \"14:00  Toplantı\", bir saatten az kalınca \"25 dk sonra\". Windows'a eklenen hesapların takvimi ve Frost hatırlatıcıları kendiliğinden görünür.", "The first event in the next 12 hours next to the clock: \"14:00  Meeting\", then \"in 25 min\". Calendars of accounts added to Windows and Frost reminders appear on their own."),
+                    Switch(Cfg.menuEvent, on => { Cfg.menuEvent = on; dock.SaveSettings(); })),
+                Row(L.T("Takvim bağlantısı (iCal)", "Calendar link (iCal)"),
+                    string.IsNullOrWhiteSpace(Cfg.calendarIcs)
+                        ? L.T("Google Takvim, Outlook.com ya da iCloud takviminin gizli iCal adresini ekle (Google: Ayarlar → takvim → \"iCal biçiminde gizli adres\"). Bağlantı yalnızca bu bilgisayarda saklanır.", "Add the secret iCal address of a Google, Outlook.com or iCloud calendar (Google: Settings → calendar → \"Secret address in iCal format\"). The link is kept on this computer only.")
+                        : (CalendarEvents.LastIcsError != null ? L.T("Okunamadı: ", "Could not read: ") + CalendarEvents.LastIcsError : L.T("Bağlantı ekli; 15 dakikada bir yenilenir.", "Link added; refreshed every 15 minutes.")),
+                    Button(string.IsNullOrWhiteSpace(Cfg.calendarIcs) ? L.T("Ekle…", "Add…") : L.T("Değiştir…", "Change…"), () => PromptPanel.Ask(dock, L.T("Takvim bağlantısı", "Calendar link"), L.T("iCal adresi (birden fazlaysa boşlukla ayır; boş bırakırsan kaldırılır)", "iCal address (separate several with spaces; leave empty to remove)"), Cfg.calendarIcs ?? "", L.T("Kaydet", "Save"), v =>
+                    {
+                        Cfg.calendarIcs = (v ?? "").Trim(); dock.SaveSettings(); CalendarEvents.Refresh(true); ShowPage("menubar");
+                    }))),
                 Row(L.T("Wi-Fi simgesini göster", "Show Wi-Fi icon"), L.T("Ağ bağlantısı Kontrol Merkezi'nde de var. Tıklayınca kullanılabilir ağlar açılır.", "Network is also in Control Center. Click to see available networks."),
                     Switch(Cfg.menuWifi, on => { Cfg.menuWifi = on; dock.SaveSettings(); dock.ApplyMenuStatusIcons(); })),
                 Row(L.T("Ses simgesini göster", "Show sound icon"), L.T("Ses Kontrol Merkezi'nde de var. Simgenin üzerinde tekerlekle ses değişir.", "Sound is also in Control Center. Scroll over the icon to change the volume."),

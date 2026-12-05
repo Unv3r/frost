@@ -192,7 +192,8 @@ namespace Frost
         StackPanel left, right;
         TextBlock focusGlyph, focusText; Border focusItem;
         TextBlock appText, clockText, langText, volGlyph, netGlyph, batGlyph, batText;
-        FrameworkElement netItem, volItem, trayItem;
+        FrameworkElement netItem, volItem, trayItem, eventItem;
+        TextBlock eventText, eventGlyph;
         Border langItem, batItem, statsItem;
         TextBlock statsText;
         readonly SysStats stats = new SysStats();
@@ -345,6 +346,12 @@ namespace Frost
             focusItem.Visibility = dock.Config.menuFocus ? Visibility.Visible : Visibility.Collapsed;
             right.Children.Add(focusItem);
             right.Children.Add(Item(Glyph("", 15), b => { if (dock.Config.controlCenter) dock.ToggleControlCenter(); else DockWindow.SendCombo(0x5B, 0x41); }, null));           // Hızlı Ayarlar (Win+A)
+            eventGlyph = Glyph("\uE787", 13);
+            eventText = Text("", false); eventText.FontSize = 12.5; eventText.MaxWidth = 280; eventText.Margin = new Thickness(6, 0, 0, 0);
+            var evp = new StackPanel { Orientation = Orientation.Horizontal }; evp.Children.Add(eventGlyph); evp.Children.Add(eventText);
+            eventItem = Item(evp, b => { if (dock.Config.calendarPanel) dock.ToggleCalendar(); else DockWindow.SendCombo(0x5B, 0x4E); }, null);   // sıradaki etkinlik: tık takvim
+            eventItem.Visibility = Visibility.Collapsed;
+            right.Children.Add(eventItem);
             clockText = Text("", false);
             right.Children.Add(Item(clockText, b => { if (dock.Config.calendarPanel) dock.ToggleCalendar(); else DockWindow.SendCombo(0x5B, 0x4E); }, null));                     // Bildirimler ve takvim (Win+N)
         }
@@ -355,6 +362,19 @@ namespace Frost
         {
             if (netItem != null) netItem.Visibility = dock.Config.menuWifi ? Visibility.Visible : Visibility.Collapsed;
             if (volItem != null) volItem.Visibility = dock.Config.menuSound ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // Sıradaki takvim etkinliği: "14:00  Toplantı", bir saatten az kalınca "Toplantı · 25 dk sonra", sürerken "· şimdi"
+        void UpdateEvent()
+        {
+            if (eventItem == null) return;
+            string t = dock.Config.menuEvent ? CalendarEvents.MenuText(CalendarEvents.Next()) : null;
+            if (t == null) { eventItem.Visibility = Visibility.Collapsed; return; }
+            eventItem.Visibility = Visibility.Visible;
+            if (eventText.Text != t) eventText.Text = t;
+            var nx = CalendarEvents.Next();
+            bool soon = nx != null && (nx.start - DateTime.Now).TotalMinutes <= 15;
+            eventGlyph.Foreground = soon ? new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)) : fgBrush;
         }
 
         void Refresh()
@@ -376,6 +396,7 @@ namespace Frost
             if (tick % 2 == 0) UpdateStats();
             UpdateLang();
             UpdateFocus();
+            UpdateEvent();
             tick++;
         }
 

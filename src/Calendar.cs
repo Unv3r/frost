@@ -180,6 +180,18 @@ namespace Frost
             info.Children.Add(T(selected.ToString(L.En ? "dddd, MMMM d" : "d MMMM dddd", c) + "  ·  " + rel, 12.5, fg, FontWeights.Normal));
             string sh = Holidays.Of(selected);
             if (sh != null) info.Children.Add(T(sh, 12, B(dark ? "#FFFF6961" : "#FFD70015"), FontWeights.SemiBold));
+            foreach (var ev in CalendarEvents.OnDay(selected).Take(6))
+            {
+                var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = ev.reminder ? fg2 : accent, HorizontalAlignment = HorizontalAlignment.Left });
+                var tt = T(ev.title, 12.5, fg, FontWeights.Normal); Grid.SetColumn(tt, 1); row.Children.Add(tt);
+                string when = ev.allDay ? L.T("Tüm gün", "All day") : ev.reminder || ev.end <= ev.start ? ev.start.ToString("HH:mm") : ev.start.ToString("HH:mm") + "–" + ev.end.ToString("HH:mm");
+                var wt = T(when, 12, fg2, FontWeights.Normal); wt.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(wt, 2); row.Children.Add(wt);
+                info.Children.Add(row);
+            }
             body.Children.Add(new Border { Child = info, Background = field, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 6, 0, 0) });
 
             // yaklaşan tatiller

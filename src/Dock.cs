@@ -57,7 +57,9 @@ namespace Frost
         public string launchpadHotkey { get; set; }   // win | f4 | ctrl+space | alt+space | none
         public bool menuBar { get; set; }
         public bool menuBarAutoHide { get; set; }
-        public bool menuTray { get; set; }            // menü çubuğunda sistem tepsisi paneli (Frost'un tepsi penceresiyle)
+        public bool menuTray { get; set; }
+        public bool menuEvent { get; set; }           // menü çubuğunda sıradaki takvim etkinliği
+        public string calendarIcs { get; set; }       // iCal (.ics) bağlantıları, satır satır            // menü çubuğunda sistem tepsisi paneli (Frost'un tepsi penceresiyle)
         public bool menuWifi { get; set; }            // menü çubuğunda ayrı Wi-Fi simgesi (varsayılan kapalı: Kontrol Merkezi'nde var)
         public bool menuSound { get; set; }           // menü çubuğunda ayrı ses simgesi
         public bool glass { get; set; }
@@ -186,7 +188,7 @@ namespace Frost
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
             minimizeToCorner = dockDownloads = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
-            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; menuTray = true; missionHotkey = true; workspaceLaunch = true;
+            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; menuTray = true; menuEvent = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
@@ -1045,6 +1047,7 @@ namespace Frost
             if (cfg.focusDim) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetFocusDim(true)));
             try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
             try { SystemHud.Start(this); } catch (Exception hEx) { Log("Ses göstergesi: " + hEx.Message); }
+            try { CalendarEvents.Start(this); } catch (Exception ceEx) { Log("Takvim etkinlikleri: " + ceEx.Message); }
             try { battery = new BatteryWatch(this); } catch (Exception bEx) { Log("Pil uyarıları: " + bEx.Message); }
             try { screensaver = new Screensaver(this); } catch (Exception sEx) { Log("Ekran koruyucu: " + sEx.Message); }
             try { assigner = new DesktopAssigner(this); } catch (Exception aEx) { Log("Masaüstü kuralları: " + aEx.Message); }
@@ -1554,6 +1557,9 @@ namespace Frost
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
                 case 45: SystemHud.ShowVolume(Audio.Level, Audio.Muted); break;
+                case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
+                case 52: { var all = CalendarEvents.All(); var nx = CalendarEvents.Next(); Log("Takvim: " + all.Count + " etkinlik, sıradaki: " + (nx == null ? "yok" : nx.start.ToString("dd.MM HH:mm") + " → " + CalendarEvents.MenuText(nx))); break; }
+                case 53: { var evs = Ics.Parse(File.ReadAllText(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()), DateTime.Now.AddDays(-1), DateTime.Now.AddDays(45)); Log("iCal testi: " + string.Join(" | ", evs.OrderBy(x => x.start).Select(x => x.start.ToString("ddd dd.MM HH:mm") + "-" + x.end.ToString("HH:mm") + (x.allDay ? " (tüm gün)" : "") + " " + x.title))); break; }
                 case 50: { double f; if (double.TryParse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) SetDockOffset(f); Log("Dock konumu: " + cfg.dockOffset); break; }
                 case 51: gripForce = !gripForce; break;
                 case 48: Log("Tepsi: " + (TrayHost.Running ? "açık" : "kapalı") + ", ilk görev çubuğu bizim mi: " + (N.FindWindow("Shell_TrayWnd", null) != N.FindTaskbar()) + ", simgeler: " + string.Join(" | ", TrayHost.Snapshot().Select(i => i.name + " [" + i.tip.Replace((char)10, '/') + "] v" + i.version))); break;
