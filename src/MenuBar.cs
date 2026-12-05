@@ -551,7 +551,7 @@ namespace Frost
             else
             {
                 bool overBar = p.Y <= hpx + 4;
-                if (overBar || menuOpen) lastOver = DateTime.Now;
+                if (overBar || menuOpen || FrostPanel.OpenNearTop) lastOver = DateTime.Now;   // menü çubuğundan açılan panel açıkken çekilme
                 else if (button || (DateTime.Now - lastOver).TotalMilliseconds > 350) peek = false;   // başka yere tıklayınca hemen çekil
             }
             UpdateShown();

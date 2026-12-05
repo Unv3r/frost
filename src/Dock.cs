@@ -1755,7 +1755,8 @@ namespace Frost
                 double bottomPx = SystemParameters.PrimaryScreenHeight * dpi;
                 double widthPx = SystemParameters.PrimaryScreenWidth * dpi;
                 if (!peek && p.Y >= bottomPx - 2 && p.X >= 0 && p.X < widthPx) { peek = true; lastOver = DateTime.Now; }
-                else if (peek && !hovering && !menuOpen && !dragging && (DateTime.Now - lastOver).TotalMilliseconds > 700) peek = false;
+                else if (peek && (hovering || menuOpen || dragging || FrostPanel.OpenNearBottom)) lastOver = DateTime.Now;   // Dock'tan açılan panel açıkken çekilme
+                else if (peek && (DateTime.Now - lastOver).TotalMilliseconds > 700) peek = false;
             }
             else peek = false;
             SetShown(!want || peek || peekReveal);

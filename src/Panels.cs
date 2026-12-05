@@ -23,6 +23,17 @@ namespace Frost
         public bool CloseOnDeactivate = true;
         DateTime shownAt;
 
+        // Menü çubuğundan ya da Dock'tan açılmış (ShowAt ile) ve şu an açık paneller. Otomatik gizlenen çubuklar
+        // bunlardan biri açıkken çekilmez: panelin içine tıklamak çubuğu gizlemez, aynı düğmeyle kapatılabilir.
+        static readonly System.Collections.Generic.HashSet<FrostPanel> anchored = new System.Collections.Generic.HashSet<FrostPanel>();
+        static bool AnyOpen(Func<FrostPanel, bool> where)
+        {
+            foreach (var p in anchored) if (p.IsVisible && !p.hiding && where(p)) return true;
+            return false;
+        }
+        public static bool OpenNearTop { get { return AnyOpen(p => p.Top < 80); } }
+        public static bool OpenNearBottom { get { return AnyOpen(p => p.Top + p.ActualHeight > SystemParameters.PrimaryScreenHeight - 220); } }
+
         public FrostPanel(DockWindow d, string title)
         {
             dock = d;
@@ -47,6 +58,7 @@ namespace Frost
             };
             Deactivated += (s, e) => { if (CloseOnDeactivate && IsVisible && (DateTime.Now - shownAt).TotalMilliseconds > 250) HidePanel(); };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; HidePanel(); } };
+            IsVisibleChanged += (s, e) => { if (!IsVisible) anchored.Remove(this); };
             new WindowInteropHelper(this).EnsureHandle();
             Theme();
         }
@@ -92,6 +104,7 @@ namespace Frost
             Left = Math.Max(8, Math.Min(sw - ActualWidth - 8, x));
             Top = Math.Max(8, Math.Min(sh - ActualHeight - 8, y));
             shownAt = DateTime.Now;
+            anchored.Add(this);
             DockWindow.ForceForeground(hwnd);
             Activate();
             hiding = false;
