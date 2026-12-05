@@ -50,6 +50,7 @@ namespace Frost
         public string language { get; set; } // auto | tr | en
         public string autoHide { get; set; } // smart (pencere değince) | always | never
         public int bottomGap { get; set; }
+        public double dockOffset { get; set; }        // alt kenarda konum: -1 en sol, 0 orta, 1 en sağ (boş alana oranla)
         public int savedTaskbarState { get; set; }
         public List<DockItemConfig> items { get; set; }
         public List<string> launchpadHidden { get; set; }
@@ -872,6 +873,7 @@ namespace Frost
             panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Pad, 0, Pad, Pad) };
             dockGrid.Children.Add(bg);
             dockGrid.Children.Add(panel);
+            BuildGrip();
 
             overlay = new Canvas { IsHitTestVisible = false };
             labelText = new TextBlock { FontSize = 13, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), Foreground = labelFg };
@@ -1552,6 +1554,8 @@ namespace Frost
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
                 case 45: SystemHud.ShowVolume(Audio.Level, Audio.Muted); break;
+                case 50: { double f; if (double.TryParse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) SetDockOffset(f); Log("Dock konumu: " + cfg.dockOffset); break; }
+                case 51: gripForce = !gripForce; break;
                 case 48: Log("Tepsi: " + (TrayHost.Running ? "açık" : "kapalı") + ", ilk görev çubuğu bizim mi: " + (N.FindWindow("Shell_TrayWnd", null) != N.FindTaskbar()) + ", simgeler: " + string.Join(" | ", TrayHost.Snapshot().Select(i => i.name + " [" + i.tip.Replace((char)10, '/') + "] v" + i.version))); break;
                 case 49: ToggleTray(SystemParameters.PrimaryScreenWidth - 320); break;
                 case 47: { double f; DownloadProgress.TestFraction = double.TryParse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f) ? f : -2; if (badges != null) badges.Poke(); break; }
@@ -1851,6 +1855,7 @@ namespace Frost
             Point wp;
             try { wp = PointFromScreen(new Point(p.X, p.Y)); } catch { return; }
 
+            MoveFrame();
             Point tl = bg.TranslatePoint(new Point(0, 0), rootGrid);
             double extra = hovering ? (cfg.magnifiedSize - cfg.iconSize) + 10 : 0;
             bool over = bg.ActualWidth > 0 && wp.X >= tl.X - 2 && wp.X <= tl.X + bg.ActualWidth + 2 && wp.Y >= tl.Y - extra && wp.Y <= ActualHeight + 4;
@@ -1858,8 +1863,9 @@ namespace Frost
             if (menuOpen || !shownState) over = false;
             hovering = over;
             if (over) lastOver = DateTime.Now;
+            GripFrame(wp, tl);
 
-            double dockBaseLeft = (ActualWidth - (baseTotal + Pad * 2)) / 2 + Pad;
+            double dockBaseLeft = (ActualWidth - (baseTotal + Pad * 2)) / 2 + Pad + dockShift.X;
             double range = cfg.iconSize * cfg.magnifyRange;
             bool moving = false;
             foreach (var s in layout)
@@ -2100,6 +2106,7 @@ namespace Frost
         void OnLeftDown(object sender, MouseButtonEventArgs e)
         {
             if (ResizeFrozen) { e.Handled = true; return; }   // boyut ayarlanırken simgeler tıklanmaz
+            if (GripDown(e)) return;
             if (EdgeDown(e)) return;
             var en = FindEntry(e.OriginalSource as DependencyObject);
             if (en == null) return;
@@ -2111,6 +2118,7 @@ namespace Frost
 
         void OnMove(object sender, MouseEventArgs e)
         {
+            if (GripMove()) return;
             if (EdgeMove()) return;
             if (pressEntry == null || !IsMouseCaptured) return;
             Point p = e.GetPosition(this);
@@ -2136,6 +2144,7 @@ namespace Frost
 
         void OnLeftUp(object sender, MouseButtonEventArgs e)
         {
+            if (GripUp()) { e.Handled = true; return; }
             if (EdgeUp()) { e.Handled = true; return; }
             if (IsMouseCaptured) ReleaseMouseCapture();
             var en = pressEntry;

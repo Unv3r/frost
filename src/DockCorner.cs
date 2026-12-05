@@ -26,6 +26,108 @@ namespace Frost
             panel.Children.Add(new Grid { Width = w, Height = cfg.iconSize + DotH, Background = HitBrush, VerticalAlignment = VerticalAlignment.Bottom, Tag = "sep" });
         }
 
+        // ---------------------------------------------------------- taşıma tutamacı
+        // Dock'un solunda, fare Dock'un üzerindeyken beliren noktalı tutamaç: alt kenar boyunca sola / sağa sürüklenir.
+        // Konum boş alana oranla saklanır (-1 sol, 0 orta, 1 sağ): simge eklenip boyut değişince de yerinde kalır.
+        Border grip;
+        bool moving, gripForce;
+        int mvStartX; double mvStartOffset;
+        const double GripW = 14, GripGap = 9, EdgeRoom = 34;
+
+        double FreeHalf { get { return Math.Max(0, (ActualWidth - (baseTotal + Pad * 2)) / 2 - EdgeRoom); } }
+        double OffsetPx { get { return Math.Max(-1, Math.Min(1, cfg.dockOffset)) * FreeHalf; } }
+
+        void BuildGrip()
+        {
+            double h = Math.Min(30, BgHeight - 12);
+            var dots = new Canvas { Width = 7, Height = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < 6; i++)
+            {
+                var d = new System.Windows.Shapes.Ellipse { Width = 2.6, Height = 2.6, Fill = labelFg, Opacity = 0.75 };
+                Canvas.SetLeft(d, (i % 2) * 4.4); Canvas.SetTop(d, (i / 2) * 5.2);
+                dots.Children.Add(d);
+            }
+            grip = new Border
+            {
+                Width = GripW, Height = h, CornerRadius = new CornerRadius(GripW / 2), Child = dots,
+                Background = dockBg, BorderBrush = dockBorder, BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(-(GripW + GripGap), 0, 0, (BgHeight - h) / 2),
+                Opacity = 0, IsHitTestVisible = false, Cursor = Cursors.SizeWE, Tag = "grip"
+            };
+            dockGrid.Children.Add(grip);
+        }
+
+        bool OnGrip(DependencyObject d)
+        {
+            while (d != null) { if (d == grip) return true; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); }
+            return false;
+        }
+
+        // AnimTick: Dock hedef konuma yumuşakça kayar (sürüklenirken fareyi doğrudan izler)
+        void MoveFrame()
+        {
+            if (dockShift == null || moving) return;
+            double t = OffsetPx, x = dockShift.X;
+            dockShift.X = Math.Abs(t - x) < 0.5 ? t : x + (t - x) * 0.3;
+        }
+
+        // AnimTick: tutamaç Dock'un ya da kendisinin üzerindeyken görünür
+        void GripFrame(Point wp, Point tl)
+        {
+            if (grip == null) return;
+            double gx = tl.X - GripGap - GripW;
+            bool near = wp.X >= gx - 10 && wp.X <= tl.X + 4 && wp.Y >= tl.Y - 6 && wp.Y <= tl.Y + bg.ActualHeight + 6;
+            if (near && shownState) lastOver = DateTime.Now;   // tutamaca giderken otomatik gizlenme başlamasın
+            bool show = gripForce || moving || ((hovering || near) && shownState && !menuOpen && resizeMode == 0 && !dragging);
+            double o = grip.Opacity, to = show ? 1 : 0;
+            grip.Opacity = Math.Abs(to - o) < 0.04 ? to : o + (to - o) * 0.25;
+            grip.IsHitTestVisible = grip.Opacity > 0.3;
+        }
+
+        bool GripDown(MouseButtonEventArgs e)
+        {
+            if (grip == null || !grip.IsHitTestVisible || !OnGrip(e.OriginalSource as DependencyObject)) return false;
+            e.Handled = true;
+            if (e.ClickCount == 2) { SetDockOffset(0); return true; }
+            HidePreview();
+            POINT p; N.GetCursorPos(out p);
+            moving = true; mvStartX = p.X; mvStartOffset = dockShift.X;
+            panel.IsHitTestVisible = false;   // sürüklerken simgeler donar
+            CaptureMouse();
+            return true;
+        }
+
+        bool GripMove()
+        {
+            if (!moving) return false;
+            if (!IsMouseCaptured) { GripUp(); return true; }
+            POINT p; N.GetCursorPos(out p);
+            double half = FreeHalf;
+            double x = Math.Max(-half, Math.Min(half, mvStartOffset + (p.X - mvStartX) / dpi));
+            if (Math.Abs(x) < 16) x = 0;   // ortaya yapışır
+            dockShift.X = x;
+            return true;
+        }
+
+        bool GripUp()
+        {
+            if (!moving) return false;
+            moving = false;
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            panel.IsHitTestVisible = true;
+            double half = FreeHalf;
+            cfg.dockOffset = half > 0 ? Math.Round(dockShift.X / half, 4) : 0;
+            SaveConfig();
+            return true;
+        }
+
+        public void SetDockOffset(double f)
+        {
+            cfg.dockOffset = Math.Max(-1, Math.Min(1, f));
+            SaveConfig();
+        }
+
         // ---------------------------------------------------------- kenardan boyutlandırma
         // Üst kenar: simge boyutu. Sağ / sol kenar: simgeler arası boşluk. Sürerken büyütme kapalı,
         // görünüm anında yenilenir; ayar ve ekran alanı bırakınca kaydedilir.
