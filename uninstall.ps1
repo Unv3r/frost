@@ -16,6 +16,7 @@ $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 Remove-ItemProperty $run -Name FrostDock -ErrorAction SilentlyContinue
 Remove-ItemProperty $run -Name MacTemaDock -ErrorAction SilentlyContinue
 Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Frost.lnk" -ErrorAction SilentlyContinue
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Frost.lnk') -ErrorAction SilentlyContinue
 
 # Safety net: if Frost was killed, still show the taskbar and restore its auto-hide setting
 Add-Type -Namespace FrostUninstall -Name Tb -MemberDefinition @'

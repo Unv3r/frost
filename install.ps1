@@ -1,6 +1,6 @@
 ﻿# Frost: install / start
-# EN: Builds Frost if needed, backs up your current taskbar and theme settings once, adds Frost to startup and the Start menu, and starts it.
-# TR: Gerekirse Frost'u derler, mevcut görev çubuğu ve tema ayarlarını bir kez yedekler, başlangıca ve Başlat menüsüne ekler ve başlatır.
+# EN: Builds Frost if needed, backs up your current taskbar and theme settings once, adds Frost to startup, the Start menu and the desktop, and starts it.
+# TR: Gerekirse Frost'u derler, mevcut görev çubuğu ve tema ayarlarını bir kez yedekler, başlangıca, Başlat menüsüne ve masaüstüne ekler ve başlatır.
 $ErrorActionPreference = 'Stop'
 $dir = "$env:LOCALAPPDATA\Frost"
 $exe = "$dir\Frost.exe"
@@ -23,9 +23,11 @@ $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 Remove-ItemProperty $run -Name MacTemaDock -ErrorAction SilentlyContinue   # older name
 Set-ItemProperty $run -Name FrostDock -Value "`"$exe`""
 
-# Start menu shortcut: start Frost by hand without PowerShell / Başlat menüsü kısayolu
-$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Frost.lnk"
-$sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-$sc.TargetPath = $exe; $sc.WorkingDirectory = $dir; $sc.Description = "Frost"; $sc.Save()
+# Start menu and desktop shortcuts: start Frost by hand without PowerShell / Başlat menüsü ve masaüstü kısayolları
+$shell = New-Object -ComObject WScript.Shell
+foreach ($lnk in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Frost.lnk", (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Frost.lnk')) {
+    $sc = $shell.CreateShortcut($lnk)
+    $sc.TargetPath = $exe; $sc.WorkingDirectory = $dir; $sc.Description = "Frost"; $sc.Save()
+}
 if (-not (Get-Process Frost -ErrorAction SilentlyContinue)) { Start-Process $exe }
 Write-Host "Frost is on. / Frost açık."
