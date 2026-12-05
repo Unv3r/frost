@@ -192,6 +192,7 @@ namespace Frost
         StackPanel left, right;
         TextBlock focusGlyph, focusText; Border focusItem;
         TextBlock appText, clockText, langText, volGlyph, netGlyph, batGlyph, batText;
+        FrameworkElement netItem, volItem;
         Border langItem, batItem, statsItem;
         TextBlock statsText;
         readonly SysStats stats = new SysStats();
@@ -326,13 +327,16 @@ namespace Frost
             batItem = Item(bp, b => Run("ms-settings:batterysaver"), null);
             right.Children.Add(batItem);
             netGlyph = Glyph("", 15);
-            right.Children.Add(Item(netGlyph, b => Run("ms-availablenetworks:"), null));
+            netItem = Item(netGlyph, b => Run("ms-availablenetworks:"), null);
+            right.Children.Add(netItem);
             volGlyph = Glyph("", 15);
-            right.Children.Add(Item(volGlyph, b => DockWindow.SendCombo(0x5B, 0x41), delta =>                     // tık: Hızlı Ayarlar, tekerlek: ses
+            volItem = Item(volGlyph, b => DockWindow.SendCombo(0x5B, 0x41), delta =>                     // tık: Hızlı Ayarlar, tekerlek: ses
             {
                 DockWindow.SendCombo((byte)(delta > 0 ? 0xAF : 0xAE));
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateVolume));
-            }));
+            });
+            right.Children.Add(volItem);
+            ApplyStatusIcons();
             right.Children.Add(Item(Glyph("", 14.5), b => { if (dock.Config.spotlight) dock.ToggleSpotlight(); else dock.ToggleLaunchpad(); }, null));                    // arama
             focusGlyph = Glyph("", 14.5); focusText = Text("", false); focusText.FontSize = 12.5; focusText.Margin = new Thickness(5, 0, 0, 0);
             var fp = new StackPanel { Orientation = Orientation.Horizontal }; fp.Children.Add(focusGlyph); fp.Children.Add(focusText);
@@ -345,6 +349,13 @@ namespace Frost
         }
 
         // ---------------------------------------------------------- durum bilgileri
+        // Wi-Fi ve ses simgeleri isteğe bağlı: ikisi de Kontrol Merkezi'nde var (macOS'taki gibi)
+        public void ApplyStatusIcons()
+        {
+            if (netItem != null) netItem.Visibility = dock.Config.menuWifi ? Visibility.Visible : Visibility.Collapsed;
+            if (volItem != null) volItem.Visibility = dock.Config.menuSound ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         void Refresh()
         {
             if (clockText == null) return;

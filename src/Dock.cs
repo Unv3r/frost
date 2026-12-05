@@ -56,6 +56,8 @@ namespace Frost
         public string launchpadHotkey { get; set; }   // win | f4 | ctrl+space | alt+space | none
         public bool menuBar { get; set; }
         public bool menuBarAutoHide { get; set; }
+        public bool menuWifi { get; set; }            // menü çubuğunda ayrı Wi-Fi simgesi (varsayılan kapalı: Kontrol Merkezi'nde var)
+        public bool menuSound { get; set; }           // menü çubuğunda ayrı ses simgesi
         public bool glass { get; set; }
         public bool previews { get; set; }
         public bool clockSeconds { get; set; }
@@ -2863,6 +2865,7 @@ namespace Frost
         }
 
         public void RefreshMenuBar() { if (menubar != null) menubar.ApplyTheme(); }
+        public void ApplyMenuStatusIcons() { if (menubar != null) menubar.ApplyStatusIcons(); }
 
         public void ResetLaunchpadHidden()
         {

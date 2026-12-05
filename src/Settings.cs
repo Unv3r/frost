@@ -320,7 +320,11 @@ namespace Frost
                 Row(L.T("Saate tıklayınca takvim", "Calendar when clicking the clock"), L.T("Ay görünümü, hafta numaraları, resmi tatiller ve bayramlar. Kapalıyken Windows bildirim merkezi açılır.", "Month view, week numbers and public holidays. When off, the Windows notification center opens."),
                     Switch(Cfg.calendarPanel, on => { Cfg.calendarPanel = on; dock.SaveSettings(); })),
                 Row(L.T("Saatte saniyeleri göster"), null, Switch(Cfg.clockSeconds, on => { Cfg.clockSeconds = on; dock.SaveSettings(); })),
-                Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })));
+                Row(L.T("Pil yüzdesini göster"), L.T("Pili olan bilgisayarlarda"), Switch(Cfg.batteryPercent, on => { Cfg.batteryPercent = on; dock.SaveSettings(); })),
+                Row(L.T("Wi-Fi simgesini göster", "Show Wi-Fi icon"), L.T("Ağ bağlantısı Kontrol Merkezi'nde de var. Tıklayınca kullanılabilir ağlar açılır.", "Network is also in Control Center. Click to see available networks."),
+                    Switch(Cfg.menuWifi, on => { Cfg.menuWifi = on; dock.SaveSettings(); dock.ApplyMenuStatusIcons(); })),
+                Row(L.T("Ses simgesini göster", "Show sound icon"), L.T("Ses Kontrol Merkezi'nde de var. Simgenin üzerinde tekerlekle ses değişir.", "Sound is also in Control Center. Scroll over the icon to change the volume."),
+                    Switch(Cfg.menuSound, on => { Cfg.menuSound = on; dock.SaveSettings(); dock.ApplyMenuStatusIcons(); })));
             Section(L.T("Sistem göstergeleri", "System indicators"));
             Group(
                 Row(L.T("İşlemci kullanımı", "CPU usage"), L.T("Göstergeye tıklayınca Görev Yöneticisi açılır", "Click the indicator to open Task Manager"), Switch(Cfg.menuCpu, on => { Cfg.menuCpu = on; dock.SaveSettings(); })),
