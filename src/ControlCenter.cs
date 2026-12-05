@@ -38,12 +38,14 @@ namespace Frost
 
         public static double Level { get { try { float l; var v = Get(); if (v == null) return -1; v.GetMasterVolumeLevelScalar(out l); return l; } catch { vol = null; return -1; } } }
         public static bool Muted { get { try { bool m; var v = Get(); if (v == null) return false; v.GetMute(out m); return m; } catch { return false; } } }
+        public static DateTime LastOwnSet;   // Frost'un kendi değiştirdiği (gösterge çıkmasın)
         public static void SetLevel(double l)
         {
+            LastOwnSet = DateTime.Now;
             try { var v = Get(); if (v == null) return; Guid g = Guid.Empty; v.SetMasterVolumeLevelScalar((float)Math.Max(0, Math.Min(1, l)), ref g); if (l > 0.005) v.SetMute(false, ref g); }
             catch { vol = null; }
         }
-        public static void ToggleMute() { try { var v = Get(); if (v == null) return; Guid g = Guid.Empty; v.SetMute(!Muted, ref g); } catch { vol = null; } }
+        public static void ToggleMute() { LastOwnSet = DateTime.Now; try { var v = Get(); if (v == null) return; Guid g = Guid.Empty; v.SetMute(!Muted, ref g); } catch { vol = null; } }
     }
 
     // Dahili ekran parlaklığı (WMI). Harici monitörlerde desteklenmez; o zaman kaydırıcı gizlenir.
@@ -60,8 +62,10 @@ namespace Frost
             return -1;
         }
 
+        public static DateTime LastOwnSet;
         public static void Set(int v)
         {
+            LastOwnSet = DateTime.Now;
             try
             {
                 using (var s = new ManagementObjectSearcher("root\\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))

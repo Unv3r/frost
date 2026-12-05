@@ -1,4 +1,4 @@
-// Hareket: pencere küçülürken Dock'taki simgesine akarak inen animasyon ve odak karartma.
+﻿// Hareket: pencere küçülürken Dock'taki simgesine akarak inen animasyon ve odak karartma.
 // Küçültme animasyonu açıkken Windows'un kendi küçültme/büyütme animasyonu (yalnızca bu oturum için) kapatılır, Frost kapanınca geri açılır.
 using System;
 using System.Collections.Generic;
@@ -369,7 +369,7 @@ namespace Frost
         // Karartılmış alana tıklanınca altındaki pencere öne gelir
         void ClickThrough()
         {
-            POINT p; GetCursorPos(out p);
+            POINT p; N.GetCursorPos(out p);
             IntPtr hit = IntPtr.Zero;
             IntPtr h = GetWindow(hwnd, 2);   // GW_HWNDNEXT: katmanın altındaki pencereler sırayla
             while (h != IntPtr.Zero)

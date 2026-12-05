@@ -775,6 +775,8 @@ namespace Frost
             Section(L.T("Kontrol Merkezi", "Control Center"));
             Group(Row(L.T("Menü çubuğunda Kontrol Merkezi", "Control Center in the menu bar"), L.T("Wi-Fi, Bluetooth, koyu mod, odak, parlaklık, ses ve çalan medya. Kapalıyken düğme Windows Hızlı Ayarlar'ı açar.", "Wi-Fi, Bluetooth, dark mode, focus, brightness, sound and media. When off, the button opens Windows Quick Settings."),
                 Switch(Cfg.controlCenter, on => { Cfg.controlCenter = on; dock.SaveSettings(); })),
+                Row(L.T("Ses ve parlaklık göstergesi", "Volume and brightness HUD"), L.T("Ses tuşlarına basınca ya da ses veya parlaklık değişince sağ üstte küçük bir gösterge çıkar; Windows'unki çıkmaz. Ses tuşları %5 adımla, Shift ile %1 adımla değişir.", "When you press the volume keys or the volume or brightness changes, a small indicator appears at the top right instead of Windows' one. Volume keys step by 5%, or 1% with Shift."),
+                    Switch(Cfg.systemHud, on => { Cfg.systemHud = on; dock.SaveSettings(); })),
                 Row(L.T("Uygulama başına ses", "Per-app volume"), L.T("Ses kaydırıcısının altında ses çıkaran her uygulamanın kendi kaydırıcısı olur", "Each app that plays sound gets its own slider under the volume slider"),
                     Switch(Cfg.appVolumes, on => { Cfg.appVolumes = on; dock.SaveSettings(); })));
             Section(L.T("Hatırlatıcılar", "Reminders"));

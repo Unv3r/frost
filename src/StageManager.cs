@@ -1,4 +1,4 @@
-// Sahne Yöneticisi: öndeki pencere sahnede kalır, diğerleri küçültülüp solda son görüntüleriyle kart olarak durur.
+﻿// Sahne Yöneticisi: öndeki pencere sahnede kalır, diğerleri küçültülüp solda son görüntüleriyle kart olarak durur.
 // Pencerelerin yeri ve boyutu hiç değiştirilmez; yalnızca küçültülür ve geri açılır. Kapatınca hepsi geri gelir.
 using System;
 using System.Collections.Generic;
@@ -151,7 +151,7 @@ namespace Frost
             string sig = string.Join(",", vis.Select(i => i.h.ToInt64().ToString()));
             if (sig != shownSig) { shownSig = sig; Rebuild(vis); }
 
-            POINT p; GetCursorPos(out p);
+            POINT p; N.GetCursorPos(out p);
             double stripRight = (StripW + 6) * dpi;
             bool edge = p.X <= 2;
             bool over = IsVisible && p.X < stripRight && p.Y >= Top * dpi && p.Y <= (Top + ActualHeight) * dpi;

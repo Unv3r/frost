@@ -126,6 +126,7 @@ namespace Frost
         public bool appVolumes { get; set; }          // Kontrol Merkezi'nde uygulama başına ses
         public bool spotlightBookmarks { get; set; }
         public string spotlightHotkey { get; set; }   // alt+space | ctrl+space | ctrl+shift+space
+        public bool systemHud { get; set; }           // ses/parlaklık göstergesi (ses tuşlarını Frost karşılar)
         public bool controlCenter { get; set; }       // menü çubuğundaki düğme Frost Kontrol Merkezi'ni açar
         public bool missionHotkey { get; set; }       // Ctrl+Alt+Shift+↑
         public bool workspaceLaunch { get; set; }     // çalışma alanı açılırken kapalı uygulamaları başlat
@@ -181,7 +182,7 @@ namespace Frost
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
             minimizeToCorner = dockDownloads = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
-            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; missionHotkey = true; workspaceLaunch = true;
+            spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
@@ -260,7 +261,19 @@ namespace Frost
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
-        [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll", EntryPoint = "GetCursorPos")] static extern bool GetCursorPosRaw(out POINT p);
+        [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] static extern int GetSystemMetricsRaw(int i);
+        static POINT lastCursor; static bool haveCursor;
+        // Yönetici izni (UAC) ya da kilit ekranı gibi güvenli masaüstündeyken Windows fare konumunu vermez ve
+        // nokta (0,0) kalır: bu, "fare sol üst köşede" sanılıp etkin köşeyi tetikliyordu. Bu durumda son gerçek
+        // konum döner; hiç alınmadıysa ekranın ortası (hiçbir kenara/köşeye değmez).
+        public static bool GetCursorPos(out POINT p)
+        {
+            if (GetCursorPosRaw(out p)) { lastCursor = p; haveCursor = true; return true; }
+            if (!haveCursor) { lastCursor.X = GetSystemMetricsRaw(0) / 2; lastCursor.Y = GetSystemMetricsRaw(1) / 2; haveCursor = true; }
+            p = lastCursor;
+            return false;
+        }
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
@@ -1013,6 +1026,7 @@ namespace Frost
             try { minimizeFx = new MinimizeEffect(this); if (cfg.minimizeAnim) minimizeFx.Enable(); } catch (Exception mEx) { Log("Küçültme animasyonu: " + mEx.Message); }
             if (cfg.focusDim) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetFocusDim(true)));
             try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
+            try { SystemHud.Start(this); } catch (Exception hEx) { Log("Ses göstergesi: " + hEx.Message); }
             try { battery = new BatteryWatch(this); } catch (Exception bEx) { Log("Pil uyarıları: " + bEx.Message); }
             try { screensaver = new Screensaver(this); } catch (Exception sEx) { Log("Ekran koruyucu: " + sEx.Message); }
             try { assigner = new DesktopAssigner(this); } catch (Exception aEx) { Log("Masaüstü kuralları: " + aEx.Message); }
@@ -1521,6 +1535,8 @@ namespace Frost
                 case 41: if (corner != null) corner.TestPeek(false); break;
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
+                case 45: SystemHud.ShowVolume(Audio.Level, Audio.Muted); break;
+                case 46: SystemHud.ShowBrightness(70); break;
                 case 44: TestEdge(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()); break;
                 case 39:   // test: test-query.txt'deki küçültülmüş pencerenin Dock kutucuğuna tıkla
                     try { var mh = new IntPtr(long.Parse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim())); var me = minis.FirstOrDefault(m => m.minH == mh); Log("Kutucuk var: " + (me != null)); if (me != null) Click(me); } catch (Exception ex) { Log("Kutucuk testi: " + ex.Message); }
@@ -2294,6 +2310,12 @@ namespace Frost
                 int msg = wParam.ToInt32();
                 bool down = msg == 0x100 || msg == 0x104, up = msg == 0x101 || msg == 0x105;
                 bool isWin = k.vkCode == 0x5B || k.vkCode == 0x5C;
+                if (cfg.systemHud && k.vkCode >= 0xAD && k.vkCode <= 0xAF)
+                {
+                    // ses tuşları: Windows göstergesi yerine Frost'unki (menü çubuğundaki tekerlek de buradan geçer)
+                    if (down) { int vk = (int)k.vkCode; bool fine = (N.GetAsyncKeyState(0x10) & 0x8000) != 0; Dispatcher.BeginInvoke(new Action(() => SystemHud.VolumeKey(vk, fine))); }
+                    return (IntPtr)1;
+                }
                 if (!injected && cfg.quickLook && !switcherOpen)
                 {
                     IntPtr ql = QuickLookHook(k, down);

@@ -123,7 +123,8 @@ namespace Frost
         // ---------------------------------------------------------- önizleme
         void Tick()
         {
-            POINT p; N.GetCursorPos(out p);
+            POINT p;
+            if (!N.GetCursorPos(out p)) return;   // güvenli masaüstü (UAC, kilit): fare konumu yok, köşeler bekler
             int sw = (int)Math.Round(SystemParameters.PrimaryScreenWidth * dpi), sh = (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi);
             bool button = (N.GetAsyncKeyState(0x01) & 0x8000) != 0;
             string bl = dock.Config.cornerBL ?? (dock.Config.cornerLock ? "lock" : "none");
