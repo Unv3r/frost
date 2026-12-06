@@ -111,6 +111,7 @@ namespace Frost
         public bool menuNet { get; set; }
         public bool minimizeAnim { get; set; }        // küçültürken Dock'a akarak inen animasyon
         public bool dragSnap { get; set; }            // kenara sürükleyince Frost önizlemesiyle yerleştir
+        public bool snapAssist { get; set; }          // yarıya yerleşince diğer yarı için pencere öner
         public bool accentWallpaper { get; set; }     // vurgu rengi duvar kâğıdından
         public bool windowsAccent { get; set; }       // Windows'un vurgu rengi de eşitlensin
         public string dockIconStyle { get; set; }     // original | uniform | color
@@ -184,7 +185,7 @@ namespace Frost
             quickLook = calendarPanel = appVolumes = spotlightBookmarks = true;
             batteryAlerts = stageHotkey = topmostHotkey = desktopRulesFollow = dockBadges = true;
             desktopRules = new List<DesktopRule>();
-            minimizeAnim = dragSnap = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
+            minimizeAnim = dragSnap = snapAssist = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
             minimizeToCorner = dockDownloads = true;
@@ -1575,9 +1576,10 @@ namespace Frost
                         IntPtr th = (IntPtr)long.Parse(a[0]); DragSnap.Zone z; Enum.TryParse(a[1], out z);
                         var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
                         N.GetMonitorInfo(N.MonitorFromWindow(th, 2), ref mi);
-                        if (dragSnap != null) dragSnap.Apply(th, z, DragSnap.Layout(z, mi.rcWork));
+                        if (dragSnap != null) dragSnap.Apply(th, z, DragSnap.Layout(z, mi.rcWork), true);
                         break;
                     }
+                case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
                 case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
                 case 52: { var all = CalendarEvents.All(); var nx = CalendarEvents.Next(); Log("Takvim: " + all.Count + " etkinlik, sıradaki: " + (nx == null ? "yok" : nx.start.ToString("dd.MM HH:mm") + " → " + CalendarEvents.MenuText(nx))); break; }

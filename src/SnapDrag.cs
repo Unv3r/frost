@@ -100,6 +100,7 @@ namespace Frost
         void Begin(IntPtr h)
         {
             if (target != IntPtr.Zero) End();
+            SnapAssist.Close2();
             if (GetAncestor(h, 2) != h || !N.IsWindowVisible(h) || N.IsIconic(h)) return;   // GA_ROOT
             int style = N.GetWindowLong(h, -16);
             if ((style & 0x00C00000) != 0x00C00000 || (style & 0x00040000) == 0) return;    // başlıklı ve boyutlanabilir pencereler
@@ -197,7 +198,7 @@ namespace Frost
             Zone z = zone; RECT r = zoneRect;
             ShowZone(Zone.None, new RECT(), IntPtr.Zero);
             if (h == IntPtr.Zero || !N.IsWindow(h)) return;
-            if (z != Zone.None) { Apply(h, z, r); return; }
+            if (z != Zone.None) { Apply(h, z, r, true); return; }
             Placed pl;
             if (restoreAtEnd && placed.TryGetValue(h, out pl))
             {
@@ -212,8 +213,9 @@ namespace Frost
             }
         }
 
-        public void Apply(IntPtr h, Zone z, RECT r)
+        public void Apply(IntPtr h, Zone z, RECT r, bool offer)
         {
+            if (offer) SnapAssist.Close2();
             if (z == Zone.Max) { placed.Remove(h); N.ShowWindow(h, 3); return; }   // SW_MAXIMIZE: Windows'un kendi büyütmesi
             if (N.IsZoomed(h)) N.ShowWindow(h, 9);
             RECT wr; N.GetWindowRect(h, out wr);
@@ -226,6 +228,25 @@ namespace Frost
             placed[h] = new Placed { snapped = to, w = ow, h = oh };
             MenuBarWindow.AnimateWindow(h, wr, to);
             if (placed.Count > 64) placed.Clear();
+            if (offer && dock.Config.snapAssist && (z == Zone.Left || z == Zone.Right)) OfferOther(h, z, r);
+        }
+
+        // Diğer yarı önerisi: yerleşme animasyonu bitince boş yarıda açık pencereler
+        void OfferOther(IntPtr h, Zone z, RECT r)
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+            IntPtr mon = MonitorFromPoint(new POINT { X = (r.Left + r.Right) / 2, Y = (r.Top + r.Bottom) / 2 }, 2);
+            if (!N.GetMonitorInfo(mon, ref mi)) return;
+            Zone other = z == Zone.Left ? Zone.Right : Zone.Left;
+            RECT or = Layout(other, mi.rcWork);
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(MenuBarWindow.AnimateWindows ? 250 : 40) };
+            t.Tick += (s, e) =>
+            {
+                t.Stop();
+                if (target != IntPtr.Zero || !N.IsWindow(h)) return;   // bu arada yeni bir sürükleme başladıysa sorma
+                try { SnapAssist.Offer(dock, this, h, other, or); } catch (Exception ex) { DockWindow.Log("Diğer yarı önerisi: " + ex.Message); }
+            };
+            t.Start();
         }
 
         public void TestShow(Zone z)

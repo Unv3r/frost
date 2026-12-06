@@ -423,7 +423,9 @@ namespace Frost
                     Switch(Cfg.windowAnimations, on => dock.SetWindowAnimations(on))));
             Section(L.T("Kenara sürükleyerek yerleştirme", "Drag to edge"));
             Group(Row(L.T("Frost önizlemesiyle yerleştir", "Place with Frost preview"), L.T("Pencereyi sol ya da sağ kenara sürükleyince yarıya, köşelere çeyreğe, üst kenara ekranı doldurmaya yerleşir; bırakmadan önce yeri cam bir çerçeveyle görünür. Yerleşen pencereyi tekrar sürükleyince eski boyutuna döner. Açıkken Windows'un kendi kenara sürükleme yerleştirmesi kapanır, kapatınca geri gelir.", "Drag a window to the left or right edge for a half, to a corner for a quarter, or to the top edge to fill the screen; a glass frame shows the spot before you let go. Dragging a placed window again brings back its old size. While on, Windows' own drag-to-edge snapping is off; it comes back when you turn this off."),
-                Switch(Cfg.dragSnap, on => dock.SetDragSnap(on))));
+                Switch(Cfg.dragSnap, on => dock.SetDragSnap(on))),
+                Row(L.T("Diğer yarı için pencere öner", "Suggest a window for the other half"), L.T("Bir pencere yarıya yerleşince boş kalan yarıda açık pencerelerin önizlemeleri çıkar; birine tıklayınca oraya yerleşir. Esc ya da dışarı tıklamak kapatır.", "When a window takes a half, previews of your open windows fill the other half; click one to put it there. Esc or a click outside closes it."),
+                    Switch(Cfg.snapAssist, on => { Cfg.snapAssist = on; dock.SaveSettings(); })));
             Section(L.T("Küçültme animasyonu", "Minimize animation"));
             Group(Row(L.T("Dock'a akarak küçül", "Flow into the Dock"), L.T("Küçültülen pencere kıvrılarak Dock'taki simgesine iner; Dock'tan açınca oradan büyüyerek çıkar. Açıkken Windows'un kendi küçültme ve büyütme animasyonu kapanır, kapatınca geri gelir.", "A minimized window curves down into its Dock icon and grows back out when opened from the Dock. While on, Windows' own minimize and maximize animation is turned off; it comes back when you turn this off."),
                 Switch(Cfg.minimizeAnim, on => dock.SetMinimizeAnim(on))));
