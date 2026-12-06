@@ -421,6 +421,9 @@ namespace Frost
                     Switch(Cfg.windowHotkeys, on => dock.SetWindowHotkeys(on))),
                 Row(L.T("Animasyonlu geçiş"), L.T("Pencere yeni yerine sıçramak yerine yumuşakça kayar ve boyutlanır"),
                     Switch(Cfg.windowAnimations, on => dock.SetWindowAnimations(on))));
+            Section(L.T("Kenara sürükleyerek yerleştirme", "Drag to edge"));
+            Group(Row(L.T("Frost önizlemesiyle yerleştir", "Place with Frost preview"), L.T("Pencereyi sol ya da sağ kenara sürükleyince yarıya, köşelere çeyreğe, üst kenara ekranı doldurmaya yerleşir; bırakmadan önce yeri cam bir çerçeveyle görünür. Yerleşen pencereyi tekrar sürükleyince eski boyutuna döner. Açıkken Windows'un kendi kenara sürükleme yerleştirmesi kapanır, kapatınca geri gelir.", "Drag a window to the left or right edge for a half, to a corner for a quarter, or to the top edge to fill the screen; a glass frame shows the spot before you let go. Dragging a placed window again brings back its old size. While on, Windows' own drag-to-edge snapping is off; it comes back when you turn this off."),
+                Switch(Cfg.dragSnap, on => dock.SetDragSnap(on))));
             Section(L.T("Küçültme animasyonu", "Minimize animation"));
             Group(Row(L.T("Dock'a akarak küçül", "Flow into the Dock"), L.T("Küçültülen pencere kıvrılarak Dock'taki simgesine iner; Dock'tan açınca oradan büyüyerek çıkar. Açıkken Windows'un kendi küçültme ve büyütme animasyonu kapanır, kapatınca geri gelir.", "A minimized window curves down into its Dock icon and grows back out when opened from the Dock. While on, Windows' own minimize and maximize animation is turned off; it comes back when you turn this off."),
                 Switch(Cfg.minimizeAnim, on => dock.SetMinimizeAnim(on))));
@@ -436,7 +439,7 @@ namespace Frost
                 Row(L.T("Masaüstü yığınlarını öne getir"), null, Keys("Ctrl", "Alt", "Y")));
             content.Children.Add(new TextBlock
             {
-                Text = L.T("Pencereyi fareyle ekran kenarına sürükleyerek de yerleştirebilirsin (Windows'un kendi yerleştirme özelliği). Aynı seçenekler menü çubuğundaki Pencere menüsünde de var."),
+                Text = L.T("Aynı seçenekler menü çubuğundaki Pencere menüsünde de var.", "The same options are in the Window menu of the menu bar."),
                 Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 6, 0, 0), TextWrapping = TextWrapping.Wrap
             });
             Section(L.T("Pencere grupları"));

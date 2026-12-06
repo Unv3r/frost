@@ -106,7 +106,8 @@ namespace Frost
             else if (p.X >= sw - 2 && p.Y <= 1) which = 1;
             else if (p.X <= 1 && p.Y >= sh - 2) which = 2;
             if (which != cornerIn) { cornerIn = which; cornerSince = DateTime.Now; cornerFired = false; return; }
-            if (which < 0 || cornerFired || button || dock.FullscreenActive) return;
+            if (which >= 0 && button) cornerFired = true;   // pencere sürüklenip köşede bırakılınca köşe eylemi çalışmasın
+            if (which < 0 || cornerFired || dock.FullscreenActive) return;
             string act = which == 0 ? (dock.Config.cornerTL ?? "none") : which == 1 ? (dock.Config.cornerTR ?? "none") : bl;
             if (act == "none" || act == "lock") return;
             if ((DateTime.Now - cornerSince).TotalMilliseconds < 250) return;

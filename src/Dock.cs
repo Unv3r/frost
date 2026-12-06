@@ -110,6 +110,7 @@ namespace Frost
         public bool menuRam { get; set; }
         public bool menuNet { get; set; }
         public bool minimizeAnim { get; set; }        // küçültürken Dock'a akarak inen animasyon
+        public bool dragSnap { get; set; }            // kenara sürükleyince Frost önizlemesiyle yerleştir
         public bool accentWallpaper { get; set; }     // vurgu rengi duvar kâğıdından
         public bool windowsAccent { get; set; }       // Windows'un vurgu rengi de eşitlensin
         public string dockIconStyle { get; set; }     // original | uniform | color
@@ -183,7 +184,7 @@ namespace Frost
             quickLook = calendarPanel = appVolumes = spotlightBookmarks = true;
             batteryAlerts = stageHotkey = topmostHotkey = desktopRulesFollow = dockBadges = true;
             desktopRules = new List<DesktopRule>();
-            minimizeAnim = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
+            minimizeAnim = dragSnap = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
             minimizeToCorner = dockDownloads = true;
@@ -1044,6 +1045,7 @@ namespace Frost
             if ((cfg.liveWallpaper ?? "off") != "off") Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetLiveWallpaper(cfg.liveWallpaper)));
             if (cfg.startupGreeting && StartupAction == null && GreetingWindow.ShouldShowAtStartup()) ShowGreeting(null);
             try { minimizeFx = new MinimizeEffect(this); if (cfg.minimizeAnim) minimizeFx.Enable(); } catch (Exception mEx) { Log("Küçültme animasyonu: " + mEx.Message); }
+            try { dragSnap = new DragSnap(this); if (cfg.dragSnap) dragSnap.Enable(); } catch (Exception dsEx) { Log("Kenara yerleştirme: " + dsEx.Message); }
             if (cfg.focusDim) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => SetFocusDim(true)));
             try { Reminders.Start(this); } catch (Exception rEx) { Log("Hatırlatıcılar: " + rEx.Message); }
             try { SystemHud.Start(this); } catch (Exception hEx) { Log("Ses göstergesi: " + hEx.Message); }
@@ -1178,6 +1180,7 @@ namespace Frost
             try { if (assigner != null) assigner.Stop(); } catch { }
             try { if (badges != null) badges.Stop(); } catch { }
             try { if (minimizeFx != null) minimizeFx.Disable(); } catch { }   // Windows'un kendi animasyonu geri gelir
+            try { if (dragSnap != null) dragSnap.Disable(); } catch { }       // Windows'un kenara yerleştirmesi geri gelir
             try { if (dim != null) { dim.Disable(); dim.Close(); } } catch { }
             try { if (cfg.windowsAccent) WindowsAccent.Restore(); } catch { }
             try { corners.Disable(); } catch { }
@@ -1250,6 +1253,14 @@ namespace Frost
         public bool StageOn { get { return stage != null && stage.On; } }
 
         MinimizeEffect minimizeFx;
+        DragSnap dragSnap;
+
+        public void SetDragSnap(bool on)
+        {
+            cfg.dragSnap = on; SaveConfig();
+            if (dragSnap == null) return;
+            if (on) dragSnap.Enable(); else dragSnap.Disable();
+        }
         FocusDim dim;
         bool dimByTimer;
 
@@ -1557,6 +1568,17 @@ namespace Frost
                 case 42: SetPeekReveal(true); Log("reveal: want=" + WantHidden + " shown=" + shownState + " visible=" + IsVisible); break;
                 case 43: SetPeekReveal(false); break;
                 case 45: SystemHud.ShowVolume(Audio.Level, Audio.Muted); break;
+                case 55: { DragSnap.Zone z; Enum.TryParse(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(), out z); if (dragSnap != null) dragSnap.TestShow(z); break; }   // test: önizleme çerçevesi
+                case 56:   // test: "hwnd,bölge" ile kendi test penceremizi yerleştir
+                    {
+                        var a = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim().Split(',');
+                        IntPtr th = (IntPtr)long.Parse(a[0]); DragSnap.Zone z; Enum.TryParse(a[1], out z);
+                        var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+                        N.GetMonitorInfo(N.MonitorFromWindow(th, 2), ref mi);
+                        if (dragSnap != null) dragSnap.Apply(th, z, DragSnap.Layout(z, mi.rcWork));
+                        break;
+                    }
+                case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
                 case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
                 case 52: { var all = CalendarEvents.All(); var nx = CalendarEvents.Next(); Log("Takvim: " + all.Count + " etkinlik, sıradaki: " + (nx == null ? "yok" : nx.start.ToString("dd.MM HH:mm") + " → " + CalendarEvents.MenuText(nx))); break; }
                 case 53: { var evs = Ics.Parse(File.ReadAllText(File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim()), DateTime.Now.AddDays(-1), DateTime.Now.AddDays(45)); Log("iCal testi: " + string.Join(" | ", evs.OrderBy(x => x.start).Select(x => x.start.ToString("ddd dd.MM HH:mm") + "-" + x.end.ToString("HH:mm") + (x.allDay ? " (tüm gün)" : "") + " " + x.title))); break; }

@@ -246,7 +246,7 @@ namespace Frost
             new[] { "yourinfo", "Hesap bilgileri", "Your info", "hesap kullanıcı account user" },
             new[] { "gaming-gamebar", "Oyun", "Gaming", "oyun game bar gaming" },
             new[] { "nightlight", "Gece ışığı", "Night light", "gece ışığı mavi ışık night light blue light" },
-            new[] { "multitasking", "Çoklu görev", "Multitasking", "çoklu görev pencere yaslama snap multitasking" },
+            new[] { "multitasking", "Çoklu görev", "Multitasking", "çoklu görev pencere yaslama snap multitasking kenara sürükle yerleştirme önizleme" },
             new[] { "clipboard", "Pano", "Clipboard", "pano kopyala clipboard copy" },
             new[] { "network-proxy", "Proxy", "Proxy", "proxy vekil sunucu" },
             new[] { "easeofaccess", "Erişilebilirlik", "Accessibility", "erişilebilirlik büyüteç accessibility magnifier" },

@@ -159,7 +159,6 @@ namespace Frost
             { "Sol · orta · sağ üçte bir", "Left · center · right third" },
             { "Sol · sağ üçte iki", "Left · right two thirds" },
             { "Masaüstü yığınlarını öne getir", "Bring desktop stacks to front" },
-            { "Pencereyi fareyle ekran kenarına sürükleyerek de yerleştirebilirsin (Windows'un kendi yerleştirme özelliği). Aynı seçenekler menü çubuğundaki Pencere menüsünde de var.", "You can also drag a window to a screen edge (Windows' own snapping). The same options are in the Window menu of the menu bar." },
             { "Pencere grupları", "Window groups" },
             { "Nasıl kurulur", "How to create one" },
             { "Alt+Tab açıkken pencereleri Boşluk ile sırayla seç (①②③); Alt'ı bırakınca seçim sırasına göre yan yana dizilir. 2–3 pencere eşit sütun, 4 ve üzeri ızgara olur.", "With Alt+Tab open, pick windows in order with Space (①②③); release Alt to tile them side by side in that order. 2–3 windows become equal columns, 4 or more a grid." },
