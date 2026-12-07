@@ -1583,6 +1583,7 @@ namespace Frost
                         break;
                     }
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
+                case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
                 case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
                 case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
                 case 52: { var all = CalendarEvents.All(); var nx = CalendarEvents.Next(); Log("Takvim: " + all.Count + " etkinlik, sıradaki: " + (nx == null ? "yok" : nx.start.ToString("dd.MM HH:mm") + " → " + CalendarEvents.MenuText(nx))); break; }
