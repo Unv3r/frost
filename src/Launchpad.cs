@@ -90,7 +90,7 @@ namespace Frost
         Brush fg, fg2, hoverBg, selBg, fieldBg, lineBr;
 
         // ekranda görünen hücreler (klavyeyle gezinme sırası) ve simge güncellemesi için resimler
-        readonly List<KeyValuePair<LpApp, Border>> cells = new List<KeyValuePair<LpApp, Border>>();
+        readonly List<KeyValuePair<Action<bool>, Border>> cells = new List<KeyValuePair<Action<bool>, Border>>();
         readonly Dictionary<LpApp, List<Image>> imgs = new Dictionary<LpApp, List<Image>>();
         int sel = -1;
 
@@ -138,7 +138,14 @@ namespace Frost
             Grid.SetRow(scroll, 1);
             body.Children.Add(scroll);
 
-            frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Child = body, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            footer = new Border { BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 17, 17), Padding = new Thickness(14, 9, 14, 9) };
+            var outer = new Grid();
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.Children.Add(body);
+            Grid.SetRow(footer, 1);
+            outer.Children.Add(footer);
+            frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Child = outer, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             zoom = new ScaleTransform(1, 1);
             frame.RenderTransform = zoom;
             var root = new Grid { Background = Brushes.Transparent, ClipToBounds = true };
@@ -363,6 +370,8 @@ namespace Frost
             full = new Rect(Left, Top, Width, Height);
             frame.Width = Width; frame.Height = Height;   // içerik tam boyda kalır, pencere büyürken ölçeklenir
             search.Text = "";
+            BuildFooter();
+            LoadRecentFiles();
             Render();
             scroll.ScrollToTop();
 
@@ -459,6 +468,9 @@ namespace Frost
             list.Children.Clear();
         }
 
+        List<string> Pinned { get { return dock.Config.launchpadPinned ?? (dock.Config.launchpadPinned = new List<string>()); } }
+        bool IsPinned(LpApp a) { return Pinned.Any(p => string.Equals(p, a.path, StringComparison.OrdinalIgnoreCase)); }
+
         void Render()
         {
             ClearCells();
@@ -471,18 +483,25 @@ namespace Frost
                 const CompareOptions co = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
                 var hits = all.Where(a => Tr.IndexOf(a.name, q, co) >= 0)
                               .OrderBy(a => Tr.IsPrefix(a.name, q, co) ? 0 : 1).ThenBy(a => a.name, TrCmp).ToList();
-                if (hits.Count == 0) { list.Children.Add(Note(L.T("Sonuç yok", "No results"))); return; }
-                Section(L.T("Sonuçlar", "Results"), hits, false);
+                var fileHits = recentFiles.Where(f => Tr.IndexOf(f.name, q, co) >= 0).Take(ColsNow()).ToList();
+                if (hits.Count == 0 && fileHits.Count == 0) { list.Children.Add(Note(L.T("Sonuç yok", "No results"))); return; }
+                if (hits.Count > 0) Section(L.T("Sonuçlar", "Results"), hits);
+                if (fileHits.Count > 0) FileSection(L.T("Son dosyalar", "Recent files"), fileHits);
                 Select(0);
                 return;
             }
             var byPath = all.GroupBy(a => a.path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            var recent = (dock.Config.launchpadRecent ?? new List<string>()).Select(p => { LpApp a; return byPath.TryGetValue(p, out a) ? a : null; }).Where(a => a != null).Take(ColsNow()).ToList();
-            if (recent.Count > 0) Section(L.T("Son açılanlar", "Recently opened"), recent, true);
+            Func<IEnumerable<string>, List<LpApp>> resolve = ps => ps.Select(p => { LpApp a; return byPath.TryGetValue(p, out a) ? a : null; }).Where(a => a != null).ToList();
+            var pinned = resolve(Pinned);
+            if (pinned.Count > 0) Section(L.T("Sabitlenenler", "Pinned"), pinned);
+            else list.Children.Add(Hint(L.T("Sık kullandığın uygulamaları sağ tıklayıp \"Sabitle\" ile en üste alabilirsin.", "Right-click an app and choose \"Pin\" to keep it at the top.")));
+            var recent = resolve(dock.Config.launchpadRecent ?? new List<string>()).Where(a => !IsPinned(a)).Take(ColsNow()).ToList();
+            if (recent.Count > 0) Section(L.T("Son açılanlar", "Recently opened"), recent);
+            if (recentFiles.Count > 0) FileSection(L.T("Son dosyalar", "Recent files"), recentFiles.Take(ColsNow()).ToList());
             for (int c = 0; c < Cats.Length; c++)
             {
                 var apps = all.Where(a => a.cat == c).ToList();
-                if (apps.Count > 0) Section(L.T(Cats[c].tr, Cats[c].en), apps, false);
+                if (apps.Count > 0) Section(L.T(Cats[c].tr, Cats[c].en), apps);
             }
         }
 
@@ -493,41 +512,69 @@ namespace Frost
             return new TextBlock { Text = text, Foreground = fg2, FontSize = 15, FontFamily = UiFont, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 120, 0, 0) };
         }
 
-        void Section(string title, List<LpApp> apps, bool first)
+        TextBlock Hint(string text)
+        {
+            return new TextBlock { Text = text, Foreground = fg2, FontSize = 12, FontFamily = UiFont, Margin = new Thickness(4, 4, 4, 2), TextWrapping = TextWrapping.Wrap };
+        }
+
+        void Head(string title, int count)
         {
             var head = new Grid { Margin = new Thickness(4, list.Children.Count == 0 ? 6 : 16, 4, 6) };
             head.Children.Add(new TextBlock { Text = title, Foreground = fg, FontSize = 13.5, FontWeight = FontWeights.SemiBold, FontFamily = UiFont });
-            head.Children.Add(new TextBlock { Text = apps.Count.ToString(), Foreground = fg2, FontSize = 12, FontFamily = UiFont, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom });
+            head.Children.Add(new TextBlock { Text = count.ToString(), Foreground = fg2, FontSize = 12, FontFamily = UiFont, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom });
             list.Children.Add(head);
+        }
+
+        void Section(string title, List<LpApp> apps)
+        {
+            Head(title, apps.Count);
             var wrap = new WrapPanel();
             foreach (var a in apps) wrap.Children.Add(Cell(a));
             list.Children.Add(wrap);
         }
 
+        void FileSection(string title, List<RecentFile> files)
+        {
+            Head(title, files.Count);
+            var wrap = new WrapPanel();
+            foreach (var f in files)
+            {
+                var file = f;
+                wrap.Children.Add(MakeCell(f.name, f.icon ?? Placeholder(), null, admin => OpenFile(file), () => FileMenu(file), f.path));
+            }
+            list.Children.Add(wrap);
+        }
+
         Border Cell(LpApp a)
         {
-            var img = new Image { Width = IconPx, Height = IconPx, Source = a.icon ?? Placeholder() };
+            return MakeCell(a.name, a.icon ?? Placeholder(), a, admin => Launch(a, null, admin), () => AppMenu(a), a.name.Length > 14 ? a.name : null);
+        }
+
+        // Ortak hücre: simge, ad; tıklayınca open (Ctrl+Shift basılıysa yönetici olarak), sağ tıkta menü
+        Border MakeCell(string name, ImageSource icon, LpApp app, Action<bool> open, Action menu, string tip)
+        {
+            var img = new Image { Width = IconPx, Height = IconPx, Source = icon };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            List<Image> l; if (!imgs.TryGetValue(a, out l)) imgs[a] = l = new List<Image>();
-            l.Add(img);
+            if (app != null) { List<Image> l; if (!imgs.TryGetValue(app, out l)) imgs[app] = l = new List<Image>(); l.Add(img); }
             var scale = new ScaleTransform(1, 1);
             img.RenderTransform = scale; img.RenderTransformOrigin = new Point(0.5, 0.5);
             var label = new TextBlock
             {
-                Text = a.name, Foreground = fg, FontSize = 12, FontFamily = UiFont, TextTrimming = TextTrimming.CharacterEllipsis,
+                Text = name, Foreground = fg, FontSize = 12, FontFamily = UiFont, TextTrimming = TextTrimming.CharacterEllipsis,
                 TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = CellW - 16, Margin = new Thickness(0, 7, 0, 0)
             };
             var sp = new StackPanel();
             sp.Children.Add(img); sp.Children.Add(label);
-            var b = new Border { Width = CellW - 4, Margin = new Thickness(2), Padding = new Thickness(6, 10, 6, 9), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Child = sp, Tag = a, ToolTip = a.name.Length > 14 ? a.name : null };
+            var b = new Border { Width = CellW - 4, Margin = new Thickness(2), Padding = new Thickness(6, 10, 6, 9), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Child = sp, Tag = app, ToolTip = tip };
             ToolTipService.SetInitialShowDelay(b, 700);
             int idx = cells.Count;
-            cells.Add(new KeyValuePair<LpApp, Border>(a, b));
+            Action<bool> go = admin => { Pop(scale, 1.25); open(admin); };
+            cells.Add(new KeyValuePair<Action<bool>, Border>(go, b));
             b.MouseEnter += (s, e) => { if (idx != sel) b.Background = hoverBg; Pop(scale, 1.06); };
             b.MouseLeave += (s, e) => { if (idx != sel) b.Background = Brushes.Transparent; Pop(scale, 1); img.Opacity = 1; };
             b.MouseLeftButtonDown += (s, e) => { img.Opacity = 0.65; e.Handled = true; };
-            b.MouseLeftButtonUp += (s, e) => { img.Opacity = 1; e.Handled = true; Launch(a, scale, AdminKeys()); };
-            b.MouseRightButtonUp += (s, e) => { e.Handled = true; AppMenu(a); };
+            b.MouseLeftButtonUp += (s, e) => { img.Opacity = 1; e.Handled = true; go(AdminKeys()); };
+            b.MouseRightButtonUp += (s, e) => { e.Handled = true; menu(); };
             return b;
         }
 
@@ -548,6 +595,223 @@ namespace Frost
             b.BringIntoView();
         }
 
+        // ---------------------------------------------------------- son dosyalar
+        // Windows'un "Son kullanılanlar" klasöründeki kısayollardan, en yeniden geriye; yalnızca hâlâ var olan dosyalar
+        public class RecentFile { public string name, path; public ImageSource icon; }
+        List<RecentFile> recentFiles = new List<RecentFile>();
+        int recentLoading;
+
+        void LoadRecentFiles()
+        {
+            if (Interlocked.Exchange(ref recentLoading, 1) == 1) return;
+            var t = new Thread(() =>
+            {
+                var l = new List<RecentFile>();
+                try
+                {
+                    string dir = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+                    dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var f in new System.IO.DirectoryInfo(dir).GetFiles("*.lnk").OrderByDescending(x => x.LastWriteTimeUtc).Take(60))
+                    {
+                        string target = null;
+                        try { target = sh.CreateShortcut(f.FullName).TargetPath; } catch { }
+                        if (string.IsNullOrEmpty(target) || !System.IO.File.Exists(target) || !seen.Add(target)) continue;
+                        ImageSource ic = null;
+                        try { ic = Shell.Icon(target, false, 96); if (ic != null && ic.CanFreeze && !ic.IsFrozen) ic.Freeze(); } catch { }
+                        l.Add(new RecentFile { name = System.IO.Path.GetFileName(target), path = target, icon = ic });
+                        if (l.Count >= 12) break;
+                    }
+                }
+                catch (Exception ex) { DockWindow.Log("Son dosyalar okunamadı: " + ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    recentLoading = 0;
+                    bool changed = l.Count != recentFiles.Count || l.Where((f, i) => f.path != recentFiles[i].path).Any();
+                    recentFiles = l;
+                    // açıkken ve kullanıcı henüz gezinmemişken listeyi tazele
+                    if (changed && IsVisible && !closing && search.Text.Length == 0 && sel < 0 && scroll.VerticalOffset < 1) Render();
+                }));
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void OpenFile(RecentFile f)
+        {
+            try { Process.Start(new ProcessStartInfo(f.path) { UseShellExecute = true }); }
+            catch (Exception ex) { DockWindow.Log("Dosya açılamadı: " + ex.Message); }
+            CloseLp();
+        }
+
+        void FileMenu(RecentFile f)
+        {
+            var res = dock.MenuRes;
+            var cm = new ContextMenu { Style = (Style)res["DockMenu"], Placement = PlacementMode.MousePoint, PlacementTarget = this };
+            Action<string, Action> add = (text, act) => { var mi = new MenuItem { Header = text, Style = (Style)res["DockMenuItem"] }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
+            add(L.T("Aç", "Open"), () => OpenFile(f));
+            add(L.T("Dosya Konumunu Göster"), () => { try { Process.Start("explorer.exe", "/select,\"" + f.path + "\""); } catch { } CloseLp(); });
+            cm.IsOpen = true;
+        }
+
+        // ---------------------------------------------------------- alt çubuk: profil, hızlı klasörler, güç
+        [System.Runtime.InteropServices.DllImport("secur32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern bool GetUserNameEx(int format, System.Text.StringBuilder name, ref int size);
+        static string userName; static ImageSource userPic;
+
+        static string UserName()
+        {
+            if (userName != null) return userName;
+            try { var sb = new System.Text.StringBuilder(256); int n = 256; if (GetUserNameEx(3, sb, ref n) && sb.Length > 0) userName = sb.ToString(); } catch { }   // NameDisplay
+            return userName ?? (userName = Environment.UserName);
+        }
+
+        static ImageSource UserPicture()
+        {
+            if (userPic != null) return userPic;
+            try
+            {
+                string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\" + sid))
+                {
+                    string p = k == null ? null : (k.GetValue("Image192") ?? k.GetValue("Image96") ?? k.GetValue("Image448")) as string;
+                    if (p != null && System.IO.File.Exists(p))
+                    {
+                        var bi = new System.Windows.Media.Imaging.BitmapImage();
+                        bi.BeginInit(); bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bi.UriSource = new Uri(p); bi.DecodePixelWidth = 96; bi.EndInit(); bi.Freeze();
+                        userPic = bi;
+                    }
+                }
+            }
+            catch { }
+            return userPic;
+        }
+
+        Border footer;
+        Grid powerRow;
+        DispatcherTimer confirmTimer;
+
+        void BuildFooter()
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // profil kartı: hesap resmi ve ad; tıklayınca hesap ayarları
+            var prof = new StackPanel { Orientation = Orientation.Horizontal };
+            var pic = UserPicture();
+            var avatar = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), ClipToBounds = true };
+            if (pic != null) avatar.Background = new ImageBrush(pic) { Stretch = Stretch.UniformToFill };
+            else
+            {
+                avatar.Background = B(Accent.Hex(dark));
+                avatar.Child = new TextBlock { Text = UserName().Substring(0, 1).ToUpper(CultureInfo.CurrentCulture), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, FontFamily = UiFont, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            }
+            prof.Children.Add(avatar);
+            var who = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) };
+            who.Children.Add(new TextBlock { Text = UserName(), Foreground = fg, FontSize = 13, FontWeight = FontWeights.SemiBold, FontFamily = UiFont });
+            who.Children.Add(new TextBlock { Text = Environment.MachineName, Foreground = fg2, FontSize = 11, FontFamily = UiFont });
+            prof.Children.Add(who);
+            var profBtn = Btn(prof, L.T("Hesap ayarları", "Account settings"), () => Run("ms-settings:yourinfo"));
+            profBtn.Padding = new Thickness(6, 5, 10, 5);
+            g.Children.Add(profBtn);
+
+            // hızlı erişim: klasörler ve sık kullanılan sistem araçları
+            var quick = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            Action<string, string, string, string> q = (glyph, tr, en, target) => quick.Children.Add(IconBtn(glyph, L.T(tr, en), () => Run(target)));
+            q("\uE8A5", "Belgeler", "Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            q("\uE896", "İndirilenler", "Downloads", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
+            q("\uEB9F", "Resimler", "Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+            q("\uE7F4", "Bu bilgisayar", "This PC", "shell:MyComputerFolder");
+            quick.Children.Add(new Border { Width = 1, Height = 20, Background = lineBr, Margin = new Thickness(8, 0, 8, 0) });
+            q("\uE713", "Ayarlar", "Settings", "ms-settings:");
+            q("\uE9D9", "Görev Yöneticisi", "Task Manager", "taskmgr.exe");
+            quick.Children.Add(IconBtn("\uE90F", L.T("Frost ayarları", "Frost settings"), () => { CloseLp(); dock.OpenSettings(); }));
+            Grid.SetColumn(quick, 1);
+            g.Children.Add(quick);
+
+            // güç: kilitle ve uyku hemen; oturumu kapat, yeniden başlat, kapat önce aynı yerde onay ister
+            powerRow = new Grid();
+            ShowPowerButtons();
+            Grid.SetColumn(powerRow, 2);
+            g.Children.Add(powerRow);
+
+            footer.Child = g;
+            footer.Background = B(dark ? "#14FFFFFF" : "#0A000000");
+            footer.BorderBrush = lineBr;
+        }
+
+        void ShowPowerButtons()
+        {
+            if (confirmTimer != null) confirmTimer.Stop();
+            powerRow.Children.Clear();
+            var p = new StackPanel { Orientation = Orientation.Horizontal };
+            p.Children.Add(IconBtn("\uE72E", L.T("Kilitle", "Lock"), () => { CloseLp(); MB.LockWorkStation(); }));
+            p.Children.Add(IconBtn("\uE708", L.T("Uyku", "Sleep"), () => { CloseLp(); MB.SetSuspendState(false, false, false); }));
+            p.Children.Add(IconBtn("\uF3B1", L.T("Oturumu kapat", "Sign out"), () => AskPower(L.T("Oturum kapatılsın mı?", "Sign out?"), L.T("Oturumu kapat", "Sign out"), "/l")));
+            p.Children.Add(IconBtn("\uE777", L.T("Yeniden başlat", "Restart"), () => AskPower(L.T("Yeniden başlatılsın mı?", "Restart now?"), L.T("Yeniden başlat", "Restart"), "/r /t 0")));
+            p.Children.Add(IconBtn("\uE7E8", L.T("Kapat", "Shut down"), () => AskPower(L.T("Bilgisayar kapatılsın mı?", "Shut down now?"), L.T("Kapat", "Shut down"), "/s /hybrid /t 0")));
+            powerRow.Children.Add(p);
+        }
+
+        // Onay, düğmelerin yerinde: soru + Vazgeç + eylem; 6 saniye içinde seçilmezse düğmeler geri gelir
+        void AskPower(string question, string ok, string args)
+        {
+            powerRow.Children.Clear();
+            var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            p.Children.Add(new TextBlock { Text = question, Foreground = fg, FontSize = 13, FontFamily = UiFont, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            p.Children.Add(TextBtn(L.T("Vazgeç", "Cancel"), false, ShowPowerButtons));
+            p.Children.Add(TextBtn(ok, true, () =>
+            {
+                CloseLp();
+                try { Process.Start(new ProcessStartInfo("shutdown.exe", args) { CreateNoWindow = true, UseShellExecute = false }); }
+                catch (Exception ex) { DockWindow.Log("Güç komutu çalışmadı: " + ex.Message); }
+            }));
+            powerRow.Children.Add(p);
+            if (confirmTimer == null) { confirmTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) }; confirmTimer.Tick += (s, e) => ShowPowerButtons(); }
+            confirmTimer.Stop(); confirmTimer.Start();
+        }
+
+        Border Btn(UIElement child, string tip, Action click)
+        {
+            var b = new Border { Child = child, CornerRadius = new CornerRadius(9), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0) };
+            ToolTipService.SetInitialShowDelay(b, 350);
+            b.MouseEnter += (s, e) => b.Background = hoverBg;
+            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; click(); };
+            return b;
+        }
+
+        Border IconBtn(string glyph, string tip, Action click)
+        {
+            return Btn(new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 16, Foreground = fg, VerticalAlignment = VerticalAlignment.Center }, tip, click);
+        }
+
+        Border TextBtn(string text, bool primary, Action click)
+        {
+            var b = Btn(new TextBlock { Text = text, FontSize = 12.5, FontFamily = UiFont, Foreground = primary ? Brushes.White : fg, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal }, null, click);
+            b.Padding = new Thickness(12, 6, 12, 6); b.Margin = new Thickness(4, 0, 0, 0);
+            if (primary)
+            {
+                var bg = B("#FFD7383B");
+                b.Background = bg;
+                b.MouseEnter += (s, e) => b.Background = B("#FFE5484B");
+                b.MouseLeave += (s, e) => b.Background = bg;
+            }
+            else b.Background = fieldBg;
+            if (!primary) b.MouseLeave += (s, e) => b.Background = fieldBg;
+            return b;
+        }
+
+        void Run(string target)
+        {
+            CloseLp();
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+            catch (Exception ex) { DockWindow.Log("Açılamadı (" + target + "): " + ex.Message); }
+        }
+
         // ---------------------------------------------------------- giriş
         void OnKey(object sender, KeyEventArgs e)
         {
@@ -558,7 +822,7 @@ namespace Frost
                     if (search.Text.Length > 0) search.Text = ""; else CloseLp();
                     e.Handled = true; break;
                 case Key.Enter:
-                    if (cells.Count > 0) Launch(cells[sel >= 0 ? sel : 0].Key, null, AdminKeys());
+                    if (cells.Count > 0) cells[sel >= 0 ? sel : 0].Key(AdminKeys());
                     e.Handled = true; break;
                 case Key.Right: if (sel >= 0 || search.Text.Length == 0) { Select(sel + 1); e.Handled = true; } break;
                 case Key.Left: if (sel >= 0) { Select(sel - 1); e.Handled = true; } break;
@@ -663,6 +927,8 @@ namespace Frost
             };
             add(L.T("Aç"), () => Launch(a, null));
             if (CanElevate(a)) add(L.T("Yönetici olarak çalıştır", "Run as administrator"), () => Launch(a, null, true));
+            if (IsPinned(a)) add(L.T("Sabitlemeyi kaldır", "Unpin"), () => { Pinned.RemoveAll(p => string.Equals(p, a.path, StringComparison.OrdinalIgnoreCase)); dock.SaveSettings(); Render(); });
+            else add(L.T("Sabitle", "Pin"), () => { Pinned.Add(a.path); dock.SaveSettings(); Render(); });
             add(L.T("Dock'a Ekle"), () => dock.PinApp(a.name, a.path));
             string real = RealFile(a);
             if (real != null) add(L.T("Dosya Konumunu Göster"), () =>
