@@ -138,10 +138,10 @@ namespace Frost
             Grid.SetRow(scroll, 1);
             body.Children.Add(scroll);
 
-            frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Child = body, RenderTransformOrigin = new Point(0.5, 0.45) };
+            frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Child = body, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             zoom = new ScaleTransform(1, 1);
             frame.RenderTransform = zoom;
-            var root = new Grid { Background = Brushes.Transparent };
+            var root = new Grid { Background = Brushes.Transparent, ClipToBounds = true };
             TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
             root.Children.Add(frame);
             Content = root;
@@ -349,11 +349,19 @@ namespace Frost
             Theme();
             Restyle();
             double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
+            // Dock'a yapışık: Launchpad simgesinin üstünde, Dock'un hemen üzerinde açılır
+            dock.SetLibraryOpen(true);
+            double cx, dockTop;
+            dock.LaunchpadAnchor(out cx, out dockTop);
             // genişlik hücre sayısına göre: kenarlarda yarım hücre boşluk kalmasın
             int cols = (int)Math.Max(5, Math.Min(10, Math.Floor((Math.Min(1200, sw * 0.8) - 26 - 26 - 18) / CellW)));
             Width = cols * CellW + 26 + 26 + 18;
-            Height = Math.Min(820, sh * 0.8);
-            Left = (sw - Width) / 2; Top = Math.Max(24, (sh - Height) / 2 - 20);
+            Height = Math.Max(360, Math.Min(760, dockTop - Gap - 44));
+            Left = Math.Max(12, Math.Min(sw - Width - 12, cx - Width / 2));
+            Top = dockTop - Gap - Height;
+            anchorX = Math.Max(0.08, Math.Min(0.92, (cx - Left) / Width));
+            full = new Rect(Left, Top, Width, Height);
+            frame.Width = Width; frame.Height = Height;   // içerik tam boyda kalır, pencere büyürken ölçeklenir
             search.Text = "";
             Render();
             scroll.ScrollToTop();
@@ -361,43 +369,87 @@ namespace Frost
             var sh2 = Shade();
             sh2.Left = 0; sh2.Top = 0; sh2.Width = sw; sh2.Height = sh;
             sh2.Show();
-            sh2.BeginAnimation(OpacityProperty, new DoubleAnimation(0.28, TimeSpan.FromMilliseconds(200)));
+            sh2.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, TimeSpan.FromMilliseconds(200)));
 
             openedAt = DateTime.Now;
             frame.Opacity = 0;
+            Grow(0);
             Show();
+            Grow(0);
+            dock.BringToFront();   // Dock karartmanın üstünde, kütüphanenin dibinde kalsın
             Activate();
             if (hwnd != IntPtr.Zero) DockWindow.ForceForeground(hwnd);   // kısayolla açılınca da klavye odağı gelsin
             search.Focus(); Keyboard.Focus(search);
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(190);
-            frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
-            zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
-            zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
+            Animate(true, null);
         }
 
         public void CloseLp()
         {
             if (closing || !IsVisible) return;
             closing = true;
-            var dur = TimeSpan.FromMilliseconds(130);
-            var fade = new DoubleAnimation(0, dur);
-            fade.Completed += (s, e) =>
+            dock.SetLibraryOpen(false);
+            Animate(false, () =>
             {
                 if (!closing) return;
                 Hide();
                 closing = false;
                 ClearCells();
-            };
-            frame.BeginAnimation(OpacityProperty, fade);
-            zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur));
-            zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur));
+            });
             if (shade != null)
             {
-                var sf = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160));
+                var sf = new DoubleAnimation(0, TimeSpan.FromMilliseconds(170));
                 sf.Completed += (s, e) => { if (!IsVisible || closing) shade.Hide(); };
                 shade.BeginAnimation(OpacityProperty, sf);
             }
+        }
+
+        // ---------------------------------------------------------- Dock'tan yükselme
+        // Pencerenin kendisi (buzlu cam zemini ve yuvarlak köşeleriyle) Dock'taki simgenin üstünden yukarı doğru
+        // büyür; içerik tam boyda çizilip pencereye sığacak kadar ölçeklenir. Kapanırken aynı yere geri çekilir.
+        const double Gap = 12;
+        double anchorX = 0.5;
+        Rect full;
+        Stopwatch animClock; bool animOpen; Action animDone; bool animHooked;
+
+        void Animate(bool open, Action done)
+        {
+            animOpen = open; animDone = done; animClock = Stopwatch.StartNew();
+            if (!SystemParameters.ClientAreaAnimation) { Grow(open ? 1 : 0); Finish(); return; }
+            if (!animHooked) { CompositionTarget.Rendering += AnimFrame; animHooked = true; }
+        }
+
+        void AnimFrame(object s, EventArgs e)
+        {
+            double ms = animOpen ? 260 : 170;
+            double p = Math.Min(1, animClock.Elapsed.TotalMilliseconds / ms);
+            // açılışta yumuşak yavaşlama, kapanışta hızlanarak çekilme
+            double k = animOpen ? 1 - Math.Pow(1 - p, 3) : 1 - p * p;
+            Grow(k);
+            if (p >= 1) { CompositionTarget.Rendering -= AnimFrame; animHooked = false; Finish(); }
+        }
+
+        void Finish()
+        {
+            if (animOpen) Grow(1);
+            var d = animDone; animDone = null;
+            if (d != null) d();
+        }
+
+        // k: 0 = Dock'taki simgenin üstünde küçük, 1 = tam boy
+        void Grow(double k)
+        {
+            if (full.Width <= 0) return;
+            double sx = 0.3 + 0.7 * k, sy = 0.18 + 0.82 * k;
+            frame.RenderTransformOrigin = new Point(0, 0);
+            zoom.ScaleX = sx; zoom.ScaleY = sy;
+            frame.Opacity = Math.Min(1, 0.15 + k * 1.5);
+            double w = full.Width * sx, h = full.Height * sy;
+            double x = full.Left + (full.Width - w) * anchorX, y = full.Bottom - h;
+            if (hwnd == IntPtr.Zero) { Left = x; Top = y; Width = w; Height = h; return; }
+            var src = PresentationSource.FromVisual(this);
+            double dpi = src != null && src.CompositionTarget != null ? src.CompositionTarget.TransformToDevice.M11 : 1;
+            // SWP_NOZORDER | SWP_NOACTIVATE; WPF düzeni yeniden hesaplamasın diye içerik sabit boyda
+            N.SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x * dpi), (int)Math.Round(y * dpi), (int)Math.Round(w * dpi), (int)Math.Round(h * dpi), 0x0004 | 0x0010);
         }
 
         // ---------------------------------------------------------- içerik
@@ -434,7 +486,7 @@ namespace Frost
             }
         }
 
-        int ColsNow() { return Math.Max(1, (int)Math.Floor((Width - 26 - 18 - 8 - 1) / CellW)); }
+        int ColsNow() { double w = double.IsNaN(frame.Width) ? Width : frame.Width; return Math.Max(1, (int)Math.Floor((w - 26 - 18 - 8 - 1) / CellW)); }
 
         TextBlock Note(string text)
         {

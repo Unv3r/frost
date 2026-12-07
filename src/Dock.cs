@@ -649,6 +649,33 @@ namespace Frost
         public static string StartupAction;   // "--settings" / "--launchpad": Dock hazır olunca açılacak pencere
         public void SaveSettings() { SaveConfig(); }
 
+        // Uygulama kütüphanesi Dock'a yapışık açılır: Launchpad simgesinin ortası ve Dock'un (görünürken) üst kenarı, WPF biriminde
+        public bool LaunchpadAnchor(out double cx, out double top)
+        {
+            cx = SystemParameters.PrimaryScreenWidth / 2; top = SystemParameters.PrimaryScreenHeight - 90;
+            try
+            {
+                if (bg == null || !bg.IsLoaded) return false;
+                double shift = dockShift != null ? dockShift.Y : 0;   // otomatik gizliyken aşağı kaymış olabilir
+                top = bg.PointToScreen(new Point(0, 0)).Y / dpi - shift;
+                var e = pinned.FirstOrDefault(x => x.Kind == "launchpad");
+                if (e != null && e.root != null && e.root.IsLoaded) cx = e.root.PointToScreen(new Point(e.root.ActualWidth / 2, 0)).X / dpi;
+                else cx = bg.PointToScreen(new Point(bg.ActualWidth / 2, 0)).X / dpi;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // Kütüphane açıkken otomatik gizlenen Dock da görünür kalsın
+        bool libraryOpen;
+        public void SetLibraryOpen(bool on)
+        {
+            libraryOpen = on;
+            if (on) { peek = true; lastOver = DateTime.Now; }
+            POINT p; N.GetCursorPos(out p);
+            UpdateVisibility(p);
+        }
+
         // Launchpad açıkken Dock onun üstünde görünsün (macOS'taki gibi)
         public void BringToFront()
         {
@@ -1793,7 +1820,7 @@ namespace Frost
                 double bottomPx = SystemParameters.PrimaryScreenHeight * dpi;
                 double widthPx = SystemParameters.PrimaryScreenWidth * dpi;
                 if (!peek && p.Y >= bottomPx - 2 && p.X >= 0 && p.X < widthPx) { peek = true; lastOver = DateTime.Now; }
-                else if (peek && (hovering || menuOpen || dragging || FrostPanel.OpenNearBottom)) lastOver = DateTime.Now;   // Dock'tan açılan panel açıkken çekilme
+                else if (peek && (hovering || menuOpen || dragging || libraryOpen || FrostPanel.OpenNearBottom)) lastOver = DateTime.Now;   // Dock'tan açılan panel açıkken çekilme
                 else if (peek && (DateTime.Now - lastOver).TotalMilliseconds > 700) peek = false;
             }
             else peek = false;
