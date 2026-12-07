@@ -14,7 +14,7 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 | --- | --- |
 | **Dock** | Frosted glass, rounded, magnifies on hover, live window previews, auto-hide (when a window touches it, always, or only in full screen), pin/unpin apps, trash |
 | **Menu bar** | Blurred bar at the top with an app menu, a Window menu, clock, battery and tray access. It reveals itself only when the pointer rests at the top edge, so it doesn't drop down while you work. |
-| **Launchpad** | Opens with the Windows key. Full-screen app grid with search and paging; Windows tools are grouped in an *Other* folder, and any app can be hidden. |
+| **Launchpad** | Opens with the Windows key. A frosted-glass app library in the middle of the screen: search, recently opened apps, and apps sorted into categories (Internet, Productivity, Media, Games, Developer tools, Utilities, Windows tools) with uniform tile icons. Arrow keys and Enter work; any app can be hidden. |
 | **Switcher (Alt+Tab)** | App icons with live window thumbnails. Type to search, `W` closes a window, `Q` quits an app, `H` hides an app. |
 | **Window placement** | `Ctrl+Alt+←/→` for halves (press again for ⅔ and ⅓), `↑` to fill, `↓` to center, `D/F/G` for thirds, `Enter` to maximize. Movement is animated. |
 | **Window groups** | In Alt+Tab, pick windows with `Space` (①②③) and release Alt to tile them gap-free in that order. Resize dividers with `Ctrl+Alt+arrows` or the mouse, cycle layouts with `Ctrl+Alt+Space`, and move between windows with `Win+arrows`. A group appears as a single card in Alt+Tab. |

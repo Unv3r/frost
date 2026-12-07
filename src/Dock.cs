@@ -54,6 +54,7 @@ namespace Frost
         public int savedTaskbarState { get; set; }
         public List<DockItemConfig> items { get; set; }
         public List<string> launchpadHidden { get; set; }
+        public List<string> launchpadRecent { get; set; }   // uygulama kütüphanesinden son açılanlar
         public string launchpadHotkey { get; set; }   // win | f4 | ctrl+space | alt+space | none
         public bool menuBar { get; set; }
         public bool menuBarAutoHide { get; set; }
@@ -194,6 +195,7 @@ namespace Frost
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
             dockFolderStack = true; cornerTL = "mission"; cornerTR = "none"; wallpaperMode = "off"; wallpaperMinutes = 30;
             launchpadHidden = new List<string>();
+            launchpadRecent = new List<string>();
             launchpadHotkey = "win";
             iconSize = 54; iconGap = 6; magnifiedSize = 88; magnification = true; magnifyRange = 3.2;
             showLabels = true; hideTaskbar = true; reserveSpace = true; theme = "auto"; autoHide = "smart";
@@ -723,6 +725,7 @@ namespace Frost
             if (cfg == null) cfg = new DockConfig();
             if (cfg.items == null || cfg.items.Count == 0) { cfg.items = DefaultItems(); SaveConfig(); }
             if (cfg.launchpadHidden == null) cfg.launchpadHidden = new List<string>();
+            if (cfg.launchpadRecent == null) cfg.launchpadRecent = new List<string>();
             MenuBarWindow.AnimateWindows = cfg.windowAnimations;
             cfg.iconSize = Math.Max(28, Math.Min(128, cfg.iconSize));
             cfg.magnifiedSize = Math.Max(cfg.iconSize, Math.Min(196, cfg.magnifiedSize));
