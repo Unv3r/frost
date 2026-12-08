@@ -31,10 +31,29 @@ namespace Frost
         static bool failedOnce;
 
         // AUMID (küçük harf) → rozet değeri ("3", "99+" ya da "•")
+        static Dictionary<string, string> last;
+        static DateTime lastStamp;
+
+        // Veritabanı (ve günlük dosyası) değişmediyse önceki sonuç döner: her birkaç saniyede sorgu çalıştırmaz
         public static Dictionary<string, string> Read()
         {
-            var r = new Dictionary<string, string>();
             string f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Notifications\wpndatabase.db");
+            DateTime stamp = DateTime.MinValue;
+            try
+            {
+                stamp = File.GetLastWriteTimeUtc(f);
+                if (File.Exists(f + "-wal")) { var w = File.GetLastWriteTimeUtc(f + "-wal"); if (w > stamp) stamp = w; }
+            }
+            catch { }
+            if (last != null && stamp == lastStamp && stamp != DateTime.MinValue) return new Dictionary<string, string>(last);
+            var r = ReadDb(f);
+            last = r; lastStamp = stamp;
+            return new Dictionary<string, string>(r);
+        }
+
+        static Dictionary<string, string> ReadDb(string f)
+        {
+            var r = new Dictionary<string, string>();
             if (!File.Exists(f)) return r;
             IntPtr db = IntPtr.Zero, st = IntPtr.Zero;
             try
@@ -81,22 +100,65 @@ namespace Frost
             }
         }
 
+        // İndirilenler klasörü bir izleyiciyle takip edilir: süren indirme yokken ve klasörde yeni bir
+        // .crdownload / .part belirmediyse klasör hiç taranmaz (binlerce dosyalı klasörde her birkaç saniyede tarama pahalı)
+        static FileSystemWatcher watcher;
+        static string watched;
+        static volatile bool dirty = true;
+        static List<FileInfo> parts = new List<FileInfo>();
+        static DateTime scannedAt;
+        static readonly object gate = new object();
+
+        public static List<FileInfo> Parts()
+        {
+            lock (gate)
+            {
+                var now = DateTime.Now;
+                string folder = Folder;
+                if (watched != folder)
+                {
+                    if (watcher != null) { try { watcher.Dispose(); } catch { } watcher = null; }
+                    watched = folder; dirty = true;
+                    try
+                    {
+                        watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName };
+                        watcher.Created += (s, e) => { if (Partial(e.Name)) dirty = true; };
+                        watcher.Renamed += (s, e) => { if (Partial(e.Name) || Partial(e.OldName)) dirty = true; };
+                        watcher.Error += (s, e) => dirty = true;
+                        watcher.EnableRaisingEvents = true;
+                    }
+                    catch { watcher = null; }
+                }
+                if ((now - scannedAt).TotalMilliseconds < 800) return parts;   // aynı turda ikinci istek
+                if (watcher != null && !dirty && parts.Count == 0 && (now - scannedAt).TotalMinutes < 10) return parts;
+                dirty = false; scannedAt = now;
+                var list = new List<FileInfo>();
+                var cut = now.AddMinutes(-3);
+                try
+                {
+                    var di = new DirectoryInfo(folder);
+                    foreach (var pat in new[] { "*.crdownload", "*.part" })
+                        foreach (var f in di.EnumerateFiles(pat))
+                            if (f.LastWriteTime >= cut) list.Add(f);   // eskileri duraklatılmış ya da yarım kalmış
+                }
+                catch { }
+                parts = list;
+                return parts;
+            }
+        }
+
+        static bool Partial(string name)
+        {
+            if (name == null) return false;
+            return name.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".part", StringComparison.OrdinalIgnoreCase);
+        }
+
         // Chromium tabanlı tarayıcılar (.crdownload) ve Firefox (.part) için süren indirme sayısı
         public static void Count(out int chromium, out int firefox)
         {
             chromium = firefox = 0;
-            try
-            {
-                var cut = DateTime.Now.AddMinutes(-3);
-                foreach (var f in new DirectoryInfo(Folder).EnumerateFiles())
-                {
-                    string ext = f.Extension.ToLowerInvariant();
-                    if (ext != ".crdownload" && ext != ".part") continue;
-                    if (f.LastWriteTime < cut) continue;   // duraklatılmış ya da yarım kalmış
-                    if (ext == ".crdownload") chromium++; else firefox++;
-                }
-            }
-            catch { }
+            foreach (var f in Parts())
+                if (f.Extension.Equals(".crdownload", StringComparison.OrdinalIgnoreCase)) chromium++; else firefox++;
         }
     }
 
@@ -124,17 +186,7 @@ namespace Frost
         {
             count = 0;
             if (TestFraction > -2) { count = 1; return TestFraction; }
-            var parts = new List<FileInfo>();
-            try
-            {
-                var cut = DateTime.Now.AddMinutes(-3);
-                foreach (var f in new DirectoryInfo(ActiveDownloads.Folder).EnumerateFiles())
-                {
-                    string ext = f.Extension.ToLowerInvariant();
-                    if ((ext == ".crdownload" || ext == ".part") && f.LastWriteTime >= cut) parts.Add(f);
-                }
-            }
-            catch { }
+            var parts = ActiveDownloads.Parts();
             count = parts.Count;
             if (count == 0) { totals.Clear(); return -1; }
             if (parts.Any(f => f.Extension.Equals(".crdownload", StringComparison.OrdinalIgnoreCase) && !totals.ContainsKey(f.FullName)) && (DateTime.Now - lastQuery).TotalSeconds >= 2)

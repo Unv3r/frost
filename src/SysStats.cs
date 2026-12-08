@@ -1,10 +1,39 @@
 // Menü çubuğundaki sistem göstergeleri için işlemci, bellek ve ağ ölçümü
 using System;
+using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 
 namespace Frost
 {
+    // Ağ bağdaştırıcılarının listesini çıkarmak pahalı (her seferinde tüm bağdaştırıcılar sorgulanır),
+    // bu yüzden liste 30 sn'de bir yenilenir; aradaki ölçümler yalnızca sayaçları okur
+    public static class NetCounter
+    {
+        static NetworkInterface[] list;
+        static DateTime listAt;
+        public static bool Read(out long rx, out long tx)
+        {
+            rx = 0; tx = 0;
+            try
+            {
+                if (list == null || (DateTime.Now - listAt).TotalSeconds > 30)
+                {
+                    list = NetworkInterface.GetAllNetworkInterfaces().Where(ni => ni.OperationalStatus == OperationalStatus.Up
+                        && ni.NetworkInterfaceType != NetworkInterfaceType.Loopback && ni.NetworkInterfaceType != NetworkInterfaceType.Tunnel).ToArray();
+                    listAt = DateTime.Now;
+                }
+                foreach (var ni in list)
+                {
+                    try { var st = ni.GetIPv4Statistics(); rx += st.BytesReceived; tx += st.BytesSent; }
+                    catch { list = null; }
+                }
+                return true;
+            }
+            catch { list = null; return false; }
+        }
+    }
+
     public class SysStats
     {
         [StructLayout(LayoutKind.Sequential)] struct FT { public uint lo, hi; public ulong V { get { return ((ulong)hi << 32) | lo; } } }
@@ -34,16 +63,8 @@ namespace Frost
             var m = new MEM();
             if (GlobalMemoryStatusEx(m) && m.total > 0) Ram = (m.total - m.avail) / (double)m.total;
             if (!net) return;
-            long rx = 0, tx = 0;
-            try
-            {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    var st = ni.GetIPv4Statistics(); rx += st.BytesReceived; tx += st.BytesSent;
-                }
-            }
-            catch { return; }
+            long rx, tx;
+            if (!NetCounter.Read(out rx, out tx)) return;
             var now = DateTime.Now;
             if (lastRx >= 0)
             {

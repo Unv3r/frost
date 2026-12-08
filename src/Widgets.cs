@@ -72,12 +72,20 @@ namespace Frost
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && front) { ExitFront(); e.Handled = true; } };
 
             secTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            secTimer.Tick += (s, e) => TickClock();
+            secTimer.Tick += (s, e) =>
+            {
+                // pencereler widget'ların üstünü tamamen örtüyorsa hiçbir şeyi güncelleme; görününce hemen tazele
+                bool was = covered;
+                covered = !front && Occlusion.Covered(hwnd, ColumnRect());
+                if (covered) return;
+                if (was) { TickSystem(); TickPower(false); TickMedia(); }
+                TickClock();
+            };
             sysTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            sysTimer.Tick += (s, e) => { TickSystem(); TickPower(false); };
+            sysTimer.Tick += (s, e) => { if (covered) return; TickSystem(); TickPower(false); };
             Reminders.Changed += OnRemindersChanged;
             mediaTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            mediaTimer.Tick += (s, e) => TickMedia();
+            mediaTimer.Tick += (s, e) => { if (!covered) TickMedia(); };
             weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
             weatherTimer.Tick += (s, e) => LoadWeather();
             noteSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
@@ -85,6 +93,24 @@ namespace Frost
         }
 
         DockConfig Cfg { get { return dock.Config; } }
+        bool covered;
+        public bool Covered { get { return covered; } }
+        public string ClockShown { get { return clockText == null ? "-" : clockText.Text; } }
+
+        // widget sütununun ekrandaki yeri (fiziksel piksel)
+        RECT ColumnRect()
+        {
+            var r = new RECT();
+            try
+            {
+                if (column == null || !column.IsVisible || column.ActualHeight < 1) return r;
+                var tl = column.PointToScreen(new Point(0, 0));
+                var br = column.PointToScreen(new Point(column.ActualWidth, column.ActualHeight));
+                r.Left = (int)tl.X; r.Top = (int)tl.Y; r.Right = (int)br.X; r.Bottom = (int)br.Y;
+            }
+            catch { }
+            return r;
+        }
 
         // ---------------------------------------------------------- pencere katmanı
         IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -629,12 +655,8 @@ namespace Frost
                 var c = new DriveInfo("C");
                 if (c.IsReady) SetMeter(diskM, (c.TotalSize - c.AvailableFreeSpace) / (double)c.TotalSize, Size(c.AvailableFreeSpace) + L.T(" boş"));
 
-                long rx = 0, tx = 0;
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    var st = ni.GetIPv4Statistics(); rx += st.BytesReceived; tx += st.BytesSent;
-                }
+                long rx, tx;
+                NetCounter.Read(out rx, out tx);
                 var now = DateTime.Now;
                 if (lastRx >= 0)
                 {
@@ -1025,5 +1047,32 @@ namespace Frost
             else await s.TryTogglePlayPauseAsync().AsTask();
         }
 #endif
+    }
+
+    // Bir pencerenin belli bir bölgesi, z-sırasında üstündeki tek bir pencere tarafından tamamen örtülüyor mu
+    public static class Occlusion
+    {
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+
+        public static bool Covered(IntPtr self, RECT area)
+        {
+            if (self == IntPtr.Zero || area.Right <= area.Left || area.Bottom <= area.Top) return false;
+            try
+            {
+                int guard = 0;
+                for (IntPtr h = GetWindow(self, 3); h != IntPtr.Zero && guard < 400; h = GetWindow(h, 3), guard++)   // GW_HWNDPREV: üsttekiler
+                {
+                    if (!N.IsWindowVisible(h) || N.IsIconic(h)) continue;
+                    int ex = N.GetWindowLong(h, -20);
+                    if ((ex & 0x20) != 0) continue;                    // tıklama geçiren saydam katman: örtmez
+                    int cloaked; N.DwmGetWindowAttribute(h, 14, out cloaked, 4);
+                    if (cloaked != 0) continue;
+                    RECT r; if (!N.GetWindowRect(h, out r)) continue;
+                    if (r.Left <= area.Left && r.Top <= area.Top && r.Right >= area.Right && r.Bottom >= area.Bottom) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
     }
 }

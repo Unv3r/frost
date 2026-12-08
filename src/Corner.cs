@@ -56,7 +56,7 @@ namespace Frost
                 if (src.CompositionTarget != null) dpi = src.CompositionTarget.TransformToDevice.M11;
             };
             MouseLeftButtonUp += (s, e) => { e.Handled = true; OnClick(); };
-            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             timer.Tick += (s, e) => Tick();
             timer.Start();
         }

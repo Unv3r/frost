@@ -156,7 +156,7 @@ namespace Frost
             Rebuild();
             Show();
             SendToBottom();
-            edgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            edgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             edgeTimer.Tick += (s, e) => EdgeTick();
             edgeTimer.Start();
         }

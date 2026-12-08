@@ -237,7 +237,13 @@ namespace Frost
             clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             clockTimer.Tick += (s, e) => Refresh();
             clockTimer.Start();
-            edgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            if (!netHooked)   // durağan: menü çubuğu yeniden kurulsa da bir kez bağlanır
+            {
+                netHooked = true;
+                NetworkChange.NetworkAddressChanged += (s, e) => netDirty = true;
+                NetworkChange.NetworkAvailabilityChanged += (s, e) => netDirty = true;
+            }
+            edgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             edgeTimer.Tick += (s, e) => EdgeTick();
         }
 
@@ -365,6 +371,7 @@ namespace Frost
         }
 
         // Sıradaki takvim etkinliği: "14:00  Toplantı", bir saatten az kalınca "Toplantı · 25 dk sonra", sürerken "· şimdi"
+        static readonly Brush SoonBrush = B("#FFFF453A");
         void UpdateEvent()
         {
             if (eventItem == null) return;
@@ -374,7 +381,8 @@ namespace Frost
             if (eventText.Text != t) eventText.Text = t;
             var nx = CalendarEvents.Next();
             bool soon = nx != null && (nx.start - DateTime.Now).TotalMinutes <= 15;
-            eventGlyph.Foreground = soon ? new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)) : fgBrush;
+            Brush want = soon ? SoonBrush : fgBrush;
+            if (eventGlyph.Foreground != want) eventGlyph.Foreground = want;   // her saniye yeni fırça vermek menü çubuğunu yeniden çizdirir
         }
 
         void Refresh()
@@ -392,7 +400,8 @@ namespace Frost
             clockText.Text = DateTime.Now.ToString(dock.Config.clockSeconds ? "ddd d MMM   HH:mm:ss" : "ddd d MMM   HH:mm", Tr);
             if (batText != null) batText.Visibility = dock.Config.batteryPercent ? Visibility.Visible : Visibility.Collapsed;
             if (tick % 2 == 0) UpdateVolume();
-            if (tick % 5 == 0) { UpdateNetwork(); UpdateBattery(); }
+            if (tick % 5 == 0) UpdateBattery();
+            if (tick % 60 == 0 || netDirty) { netDirty = false; UpdateNetwork(); }   // ağ değişince hemen, yoksa dakikada bir
             if (tick % 2 == 0) UpdateStats();
             UpdateLang();
             UpdateFocus();
@@ -459,6 +468,8 @@ namespace Frost
             catch { vol = null; }
         }
 
+        static volatile bool netDirty;
+        static bool netHooked;
         void UpdateNetwork()
         {
             try

@@ -1615,6 +1615,7 @@ namespace Frost
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
                 case 60: UiProfiler.Run(15000); break;   // test: arayüz iş parçacığını 15 sn örnekle
+                case 62: case 63: if (widgets != null) { if (which == 63) widgets.ToggleFront(); Log("Widget örtülü: " + widgets.Covered + ", saat: " + widgets.ClockShown); } break;   // test: widget görünürlük denetimi (63: öne getir/geri gönder)
                 case 61: Log("Test: arayüz 60 sn donduruluyor"); Thread.Sleep(60000); break;   // test: bekçinin donmayı yakalaması
                 case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
                 case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
@@ -1989,7 +1990,9 @@ namespace Frost
             else FadeLabel(false);
 
             SyncGlass();
-            var want = TimeSpan.FromMilliseconds(hovering || moving || DateTime.Now < slideUntil ? 15 : 80);
+            // fare Dock'un yakınında değilken (ve hiçbir şey kıpırdamıyorken) daha seyrek bak: boşta işlemciyi ve pili korur
+            bool near = p.Y >= (SystemParameters.PrimaryScreenHeight - cfg.magnifiedSize - 140) * dpi || dragging || menuOpen || resizeMode != 0;
+            var want = TimeSpan.FromMilliseconds(hovering || moving || DateTime.Now < slideUntil ? 15 : near ? 80 : 200);
             if (animTimer.Interval != want) animTimer.Interval = want;
         }
 
