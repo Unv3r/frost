@@ -38,8 +38,8 @@ namespace Frost
             folder = path; anchorX = cx; anchorBottom = bottom;
             ShowAt(cx - 200, bottom - 300);
             UpdateLayout();
-            double sw = SystemParameters.PrimaryScreenWidth;
-            Left = Math.Max(8, Math.Min(sw - ActualWidth - 8, anchorX - ActualWidth / 2));
+            var ds = dock.DockScreen;
+            Left = Math.Max(ds.Left + 8, Math.Min(ds.Right - ActualWidth - 8, anchorX - ActualWidth / 2));
             Top = Math.Max(8, anchorBottom - ActualHeight - 8);
         }
 

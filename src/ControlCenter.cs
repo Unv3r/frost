@@ -180,7 +180,7 @@ namespace Frost
         public void Toggle()
         {
             if (IsOpen) { HidePanel(); return; }
-            ShowAt(SystemParameters.PrimaryScreenWidth - W - 10, 36);
+            var ps = dock.PointerScreen; ShowAt(ps.Right - W - 10, ps.Top + 36);
         }
 
         protected override void OnBeforeShow() { Build(); Update(true); }

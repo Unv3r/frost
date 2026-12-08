@@ -63,8 +63,9 @@ namespace Frost
             {
                 Left = -10000; Top = -10000; Show(); UpdateLayout();
             }
-            Left = SystemParameters.PrimaryScreenWidth - ActualWidth - 10;
-            Top = 40;
+            var ps = owner != null ? owner.PointerScreen : new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+            Left = ps.Right - ActualWidth - 10;
+            Top = ps.Top + 40;
             if (wasShown) fill.BeginAnimation(WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(110)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             else
             {

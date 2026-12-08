@@ -126,7 +126,7 @@ namespace Frost
 
             // çok pencere varsa ekrana sığacak şekilde küçült
             frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double maxW = SystemParameters.PrimaryScreenWidth * 0.92;
+            double maxW = dock.DockScreen.Width * 0.92;
             if (frame.DesiredSize.Width > maxW)
             {
                 double k = maxW / frame.DesiredSize.Width;
@@ -147,7 +147,8 @@ namespace Frost
             var sz = frame.DesiredSize;
             Width = sz.Width; Height = sz.Height;
             Top = bottom - sz.Height;
-            Left = Math.Max(6, Math.Min(SystemParameters.PrimaryScreenWidth - sz.Width - 6, anchorX - sz.Width / 2));
+            var ds = dock.DockScreen;
+            Left = Math.Max(ds.Left + 6, Math.Min(ds.Right - sz.Width - 6, anchorX - sz.Width / 2));
             int r = (int)Math.Round(14 * dpi);
             IntPtr rgn = MB.CreateRoundRectRgn(0, 0, (int)Math.Round(sz.Width * dpi) + 1, (int)Math.Round(sz.Height * dpi) + 1, r * 2, r * 2);
             MB.SetWindowRgn(hwnd, rgn, true);

@@ -89,7 +89,7 @@ namespace Frost
         public void Toggle()
         {
             if (IsOpen) { HidePanel(); return; }
-            ShowAt((SystemParameters.PrimaryScreenWidth - W) / 2, SystemParameters.PrimaryScreenHeight * 0.2);
+            var ps = dock.PointerScreen; ShowAt(ps.Left + (ps.Width - W) / 2, ps.Top + ps.Height * 0.2);
         }
 
         void OnKey(object s, KeyEventArgs e)

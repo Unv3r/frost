@@ -171,7 +171,8 @@ namespace Frost
             title.Text = nm.Length > 0 ? nm : p;
             info.Text = Describe(p, isDir);
             string ext = Path.GetExtension(p).ToLowerInvariant();
-            double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
+            var qs = dock.PointerScreen;
+            double sw = qs.Width, sh = qs.Height;
             double maxW = Math.Min(1400, sw * 0.62), maxH = sh * 0.72;
             double w = 520, h = 420;
             UIElement view;
@@ -207,7 +208,7 @@ namespace Frost
             catch (Exception ex) { DockWindow.Log("Hızlı Bakış: " + ex.Message); view = BigIcon(p, fg2, null); }
             content.Child = view;
             Width = w; Height = h;
-            Left = (sw - w) / 2; Top = (sh - h) / 2;
+            Left = qs.Left + (sw - w) / 2; Top = qs.Top + (sh - h) / 2;
             if (hwnd != IntPtr.Zero) MB.ApplyAcrylic(hwnd, dark, dark ? unchecked((int)0xD0202022) : unchecked((int)0xC0F4F4F6));
             if (watch == null)
             {

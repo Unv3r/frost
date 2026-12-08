@@ -330,7 +330,7 @@ namespace Frost
 
         public static void Ask(DockWindow d, string question, string ok, Action yes)
         {
-            new ConfirmPanel(d, question, ok, yes).ShowAt((SystemParameters.PrimaryScreenWidth - 340) / 2, SystemParameters.PrimaryScreenHeight * 0.3);
+            new ConfirmPanel(d, question, ok, yes).ShowAt(d.PointerScreen.Left + (d.PointerScreen.Width - 340) / 2, d.PointerScreen.Top + d.PointerScreen.Height * 0.3);
         }
     }
 }

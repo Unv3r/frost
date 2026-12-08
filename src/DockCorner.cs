@@ -183,7 +183,7 @@ namespace Frost
             panel.IsHitTestVisible = false;   // ayarlarken simgeler donar
             // pencere en büyük boyuta yer açsın: sürerken pencere boyutu hiç değişmesin
             double maxH = Math.Max(cfg.magnifiedSize - cfg.iconSize + 80, 80 * 1.6) + DotH + Pad * 2 + cfg.bottomGap + 46;
-            if (Height < maxH) { Height = maxH; Top = SystemParameters.PrimaryScreenHeight - maxH; }
+            if (Height < maxH) { Height = maxH; Top = DockScreen.Bottom - maxH; }
         }
 
         bool EdgeMove()

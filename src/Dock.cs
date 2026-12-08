@@ -161,6 +161,7 @@ namespace Frost
         public bool minimizeToCorner { get; set; }    // küçültülen pencereler Dock'un sağında kutucuk olarak
         public bool dockDownloads { get; set; }       // Dock'ta İndirilenler yığını
         public bool menuBarAllScreens { get; set; }   // her ekranda bir menü çubuğu
+        public bool dockFollowsPointer { get; set; }  // fare bir ekranın alt kenarında bekleyince Dock o ekrana geçer
 
         public DockConfig()
         {
@@ -191,7 +192,7 @@ namespace Frost
             minimizeAnim = dragSnap = snapAssist = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
-            minimizeToCorner = dockDownloads = menuBarAllScreens = true;
+            minimizeToCorner = dockDownloads = menuBarAllScreens = dockFollowsPointer = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; menuTray = true; menuEvent = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
@@ -291,8 +292,11 @@ namespace Frost
         [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc fn, IntPtr data);
 
         // Bağlı ekranlar (fiziksel piksel, ana ekran ilk sırada)
+        static List<MONITORINFO> monCache; static DateTime monAt;
+        public static void ResetMonitors() { monCache = null; }
         public static List<MONITORINFO> Monitors()
         {
+            if (monCache != null && (DateTime.Now - monAt).TotalSeconds < 5) return monCache;   // her karede sorgulanmasın
             var list = new List<MONITORINFO>();
             EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr hdc, ref RECT r, IntPtr data) =>
             {
@@ -300,7 +304,9 @@ namespace Frost
                 if (GetMonitorInfo(m, ref mi)) list.Add(mi);
                 return true;
             }, IntPtr.Zero);
-            return list.OrderByDescending(x => (x.dwFlags & 1) != 0).ToList();   // MONITORINFOF_PRIMARY
+            monCache = list.OrderByDescending(x => (x.dwFlags & 1) != 0).ToList();   // MONITORINFOF_PRIMARY
+            monAt = DateTime.Now;
+            return monCache;
         }
 
         // Diğer ekranlardaki Windows görev çubukları
@@ -672,6 +678,66 @@ namespace Frost
         public ResourceDictionary MenuRes { get { return menuRes; } }
         public IntPtr Handle { get { return hwnd; } }
         public DockConfig Config { get { return cfg; } }
+
+        // ---- Dock'un bulunduğu ekran (fiziksel piksel). Varsayılan ana ekran; "Dock fareyi izlesin" açıksa
+        // fare bir ekranın alt kenarında kısa süre bekleyince Dock o ekrana geçer (macOS gibi).
+        RECT dockMon; bool dockMonSet;
+        DateTime monSwitchSince = DateTime.MinValue; RECT monSwitchTo;
+        public RECT DockMonitor
+        {
+            get
+            {
+                if (dockMonSet && N.Monitors().Any(m => SameRect(m.rcMonitor, dockMon))) return dockMon;
+                var mons = N.Monitors();
+                dockMon = mons.Count > 0 ? mons[0].rcMonitor : new RECT { Right = (int)(SystemParameters.PrimaryScreenWidth * dpi), Bottom = (int)(SystemParameters.PrimaryScreenHeight * dpi) };
+                dockMonSet = true;
+                return dockMon;
+            }
+        }
+        // Dock'un ekranı WPF biriminde (paneller ve önizlemeler buna göre yerleşir)
+        public Rect DockScreen { get { var m = DockMonitor; return new Rect(m.Left / dpi, m.Top / dpi, (m.Right - m.Left) / dpi, (m.Bottom - m.Top) / dpi); } }
+        // Farenin bulunduğu ekran (WPF birimi): Spotlight, Kontrol Merkezi, takvim gibi paneller orada açılır
+        public Rect PointerScreen { get { POINT p; N.GetCursorPos(out p); return ScreenAt(p.X / dpi, p.Y / dpi); } }
+        public Rect ScreenAt(double x, double y)
+        {
+            foreach (var mi in N.Monitors())
+            {
+                var m = mi.rcMonitor;
+                var r = new Rect(m.Left / dpi, m.Top / dpi, (m.Right - m.Left) / dpi, (m.Bottom - m.Top) / dpi);
+                if (r.Contains(x, y)) return r;
+            }
+            return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        }
+        static bool SameRect(RECT a, RECT b) { return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom; }
+
+        void FollowPointer(POINT p)
+        {
+            if (!cfg.dockFollowsPointer || dragging) { monSwitchSince = DateTime.MinValue; return; }
+            var mons = N.Monitors();
+            if (mons.Count < 2) return;
+            var cur = DockMonitor;
+            foreach (var mi in mons)
+            {
+                var m = mi.rcMonitor;
+                if (p.X < m.Left || p.X >= m.Right || p.Y < m.Top || p.Y >= m.Bottom) continue;
+                if (SameRect(m, cur) || p.Y < m.Bottom - 2) { monSwitchSince = DateTime.MinValue; return; }
+                if (monSwitchSince == DateTime.MinValue || !SameRect(monSwitchTo, m)) { monSwitchSince = DateTime.Now; monSwitchTo = m; return; }
+                if ((DateTime.Now - monSwitchSince).TotalMilliseconds >= 350) { monSwitchSince = DateTime.MinValue; MoveToMonitor(m); }
+                return;
+            }
+        }
+
+        void MoveToMonitor(RECT m)
+        {
+            Log("Dock ekran değiştirdi: " + m.Left + "," + m.Top + " " + (m.Right - m.Left) + "x" + (m.Bottom - m.Top));
+            UnregisterAppBar();
+            dockMon = m; dockMonSet = true;
+            HidePreview();
+            Reposition();
+            RegisterAppBar();
+            peek = true; lastOver = DateTime.Now;   // gizliyse yeni ekranda hemen çıksın
+            if (corner != null) corner.Reposition();
+        }
         public bool FullscreenActive { get { return fsActive; } }
         public static string StartupAction;   // "--settings" / "--launchpad": Dock hazır olunca açılacak pencere
         public void SaveSettings() { SaveConfig(); }
@@ -679,7 +745,7 @@ namespace Frost
         // Uygulama kütüphanesi Dock'a yapışık açılır: Launchpad simgesinin ortası ve Dock'un (görünürken) üst kenarı, WPF biriminde
         public bool LaunchpadAnchor(out double cx, out double top)
         {
-            cx = SystemParameters.PrimaryScreenWidth / 2; top = SystemParameters.PrimaryScreenHeight - 90;
+            var ds = DockScreen; cx = ds.Left + ds.Width / 2; top = ds.Bottom - 90;
             try
             {
                 if (bg == null || !bg.IsLoaded) return false;
@@ -1055,8 +1121,8 @@ namespace Frost
 
         void Reposition()
         {
-            double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
-            Left = 0; Width = sw; Height = WinHeight; Top = sh - WinHeight;
+            var ds = DockScreen;
+            Left = ds.Left; Width = ds.Width; Height = WinHeight; Top = ds.Bottom - WinHeight;
         }
 
         // ---------------------------------------------------------- pencere kancası / görev çubuğu / appbar
@@ -1164,10 +1230,10 @@ namespace Frost
         void SetAppBarPos()
         {
             if (!abRegistered) return;
-            int sw = (int)Math.Round(SystemParameters.PrimaryScreenWidth * dpi), sh = (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi);
+            var m = DockMonitor;
             int reserve = (int)Math.Round((BgHeight + cfg.bottomGap + 4) * dpi);
             var d = Abd(); d.uEdge = 3;
-            d.rc = new RECT { Left = 0, Right = sw, Bottom = sh, Top = sh - reserve };
+            d.rc = new RECT { Left = m.Left, Right = m.Right, Bottom = m.Bottom, Top = m.Bottom - reserve };
             N.SHAppBarMessage(2, ref d);   // ABM_QUERYPOS
             d.rc.Top = d.rc.Bottom - reserve;
             N.SHAppBarMessage(3, ref d);   // ABM_SETPOS
@@ -1251,7 +1317,8 @@ namespace Frost
 
         void OnDisplayChanged(object s, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(() => { if (cfg.menuBar && Bars.Any()) { StopMenuBar(); StartMenuBar(); } foreach (var t in N.SecondaryTaskbars()) if (cfg.hideTaskbar) N.ShowWindow(t, 0); Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); corners.Reposition(); if (live != null && live.NeedsRebuild) SetLiveWallpaper(cfg.liveWallpaper); }));
+            N.ResetMonitors();
+            Dispatcher.BeginInvoke(new Action(() => { N.ResetMonitors(); if (cfg.menuBar && Bars.Any()) { StopMenuBar(); StartMenuBar(); } foreach (var t in N.SecondaryTaskbars()) if (cfg.hideTaskbar) N.ShowWindow(t, 0); Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); corners.Reposition(); if (live != null && live.NeedsRebuild) SetLiveWallpaper(cfg.liveWallpaper); }));
         }
 
         void OnPrefChanged(object s, UserPreferenceChangedEventArgs e)
@@ -1273,10 +1340,11 @@ namespace Frost
             if (!taskbarRevealed) revealUntil = DateTime.MinValue;
             if (cfg.hideTaskbar && !taskbarRevealed && tray != IntPtr.Zero && N.IsWindowVisible(tray)) N.ShowWindow(tray, 0);
             if (cfg.hideTaskbar && !taskbarRevealed) foreach (var t in N.SecondaryTaskbars()) if (N.IsWindowVisible(t)) N.ShowWindow(t, 0);
-            fsActive = IsFullscreen(fg);
+            bool fsAny = IsFullscreen(fg);
+            fsActive = fsAny && hwnd != IntPtr.Zero && N.MonitorFromWindow(fg, 2) == N.MonitorFromWindow(hwnd, 2);
             overlapActive = cfg.autoHide == "smart" && !fsActive && Overlaps(fg);
             if (++abCheck % 5 == 0) CheckAppBar();
-            foreach (var b in Bars) b.Watch(fg, fsActive);
+            foreach (var b in Bars) b.Watch(fg, fsAny);
             if (cfg.focusDimWithTimer && !cfg.focusDim && focus != null)   // odak oturumu sürerken otomatik karartma
             {
                 bool want = focus.Running && !focus.IsBreak;
@@ -1417,7 +1485,8 @@ namespace Frost
         // Ekran piksellerinde, pencerenin Dock'taki simgesinin yeri (Dock gizliyse ekranın alt kenarı)
         public Rect IconRectFor(IntPtr h)
         {
-            double sw = SystemParameters.PrimaryScreenWidth * dpi, sh = SystemParameters.PrimaryScreenHeight * dpi;
+            var dm = DockMonitor;
+            double sw = dm.Right, sh = dm.Bottom;
             double size = cfg.iconSize * dpi;
             try
             {
@@ -1643,6 +1712,7 @@ namespace Frost
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
                 case 60: UiProfiler.Run(15000); break;   // test: arayüz iş parçacığını 15 sn örnekle
+                case 64: { var ms = N.Monitors(); int i = ms.FindIndex(x => SameRect(x.rcMonitor, DockMonitor)); if (ms.Count > 1) MoveToMonitor(ms[(i + 1) % ms.Count].rcMonitor); break; }   // test: Dock sıradaki ekrana
                 case 62: case 63: if (widgets != null) { if (which == 63) widgets.ToggleFront(); Log("Widget örtülü: " + widgets.Covered + ", saat: " + widgets.ClockShown); } break;   // test: widget görünürlük denetimi (63: öne getir/geri gönder)
                 case 61: Log("Test: arayüz 60 sn donduruluyor"); Thread.Sleep(60000); break;   // test: bekçinin donmayı yakalaması
                 case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
@@ -1860,12 +1930,12 @@ namespace Frost
         // Gizlenmesi gerekiyorsa kayarak iner; fare ekranın en altına değince geri çıkar (macOS gibi)
         void UpdateVisibility(POINT p)
         {
+            FollowPointer(p);
             bool want = WantHidden;
             if (want)
             {
-                double bottomPx = SystemParameters.PrimaryScreenHeight * dpi;
-                double widthPx = SystemParameters.PrimaryScreenWidth * dpi;
-                if (!peek && p.Y >= bottomPx - 2 && p.X >= 0 && p.X < widthPx) { peek = true; lastOver = DateTime.Now; }
+                var dm = DockMonitor;
+                if (!peek && p.Y >= dm.Bottom - 2 && p.X >= dm.Left && p.X < dm.Right) { peek = true; lastOver = DateTime.Now; }
                 else if (peek && (hovering || menuOpen || dragging || libraryOpen || FrostPanel.OpenNearBottom)) lastOver = DateTime.Now;   // Dock'tan açılan panel açıkken çekilme
                 else if (peek && (DateTime.Now - lastOver).TotalMilliseconds > 700) peek = false;
             }
@@ -1923,9 +1993,10 @@ namespace Frost
         {
             if (IsShellOrSelf(h) || N.IsIconic(h) || !N.IsWindowVisible(h)) return false;
             RECT r; if (!VisualRect(h, out r)) return false;
-            double sw = SystemParameters.PrimaryScreenWidth * dpi, sh = SystemParameters.PrimaryScreenHeight * dpi;
+            var dm = DockMonitor;
+            double sh = dm.Bottom;
             double dockW = (baseTotal + Pad * 2) * dpi;
-            double left = (sw - dockW) / 2, right = left + dockW;
+            double left = dm.Left + (dm.Right - dm.Left - dockW) / 2, right = left + dockW;
             double top = sh - (BgHeight + cfg.bottomGap) * dpi;
             return r.Right > left && r.Left < right && r.Bottom > top + 2 && r.Top < sh;
         }
@@ -1934,10 +2005,9 @@ namespace Frost
         void CheckAppBar()
         {
             if (!cfg.reserveSpace || cfg.autoHide == "always" || !IsVisible || fsActive || hwnd == IntPtr.Zero) return;
-            RECT wa;
-            if (!N.SystemParametersInfo(0x30, 0, out wa, 0)) return;   // SPI_GETWORKAREA
-            int shPx = (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi);
-            if (wa.Bottom >= shPx)
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+            if (!N.GetMonitorInfo(N.MonitorFromWindow(hwnd, 2), ref mi)) return;
+            if (mi.rcWork.Bottom >= mi.rcMonitor.Bottom)
             {
                 if (abRegistered) UnregisterAppBar();
                 RegisterAppBar();
@@ -2031,7 +2101,8 @@ namespace Frost
 
             SyncGlass();
             // fare Dock'un yakınında değilken (ve hiçbir şey kıpırdamıyorken) daha seyrek bak: boşta işlemciyi ve pili korur
-            bool near = p.Y >= (SystemParameters.PrimaryScreenHeight - cfg.magnifiedSize - 140) * dpi || dragging || menuOpen || resizeMode != 0;
+            var dmn = DockMonitor;
+            bool near = (p.Y >= dmn.Bottom - (cfg.magnifiedSize + 140) * dpi && p.X >= dmn.Left && p.X < dmn.Right) || dragging || menuOpen || resizeMode != 0;
             var want = TimeSpan.FromMilliseconds(hovering || moving || DateTime.Now < slideUntil ? 15 : near ? 80 : 200);
             if (animTimer.Interval != want) animTimer.Interval = want;
         }
@@ -2109,7 +2180,7 @@ namespace Frost
             try { s = bg.PointToScreen(new Point(0, 0)); } catch { return; }
             int x = (int)Math.Round(s.X), y = (int)Math.Round(s.Y);
             int w = (int)Math.Round(bg.ActualWidth * dpi), h = (int)Math.Round(bg.ActualHeight * dpi);
-            if (y >= (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi) - 1) { ParkGlass(); return; }
+            if (y >= DockMonitor.Bottom - 1) { ParkGlass(); return; }
             // cam, yuvarlak kenar şeridinin içinde kalsın (Windows'un camı en fazla ~8 px yuvarlatabiliyor)
             int inset = (int)Math.Round(GlassInset * dpi);
             glass.SetBounds(x + inset, y + inset, w - inset * 2, h - inset * 2, 8);
@@ -3019,6 +3090,11 @@ namespace Frost
 
         public void RefreshMenuBar() { foreach (var b in Bars) b.ApplyTheme(); }
         public void ApplyMenuStatusIcons() { foreach (var b in Bars) b.ApplyStatusIcons(); }
+        public void SetDockFollowsPointer(bool on)
+        {
+            cfg.dockFollowsPointer = on; SaveConfig();
+            if (!on) { var mons = N.Monitors(); if (mons.Count > 0 && !SameRect(mons[0].rcMonitor, DockMonitor)) MoveToMonitor(mons[0].rcMonitor); }
+        }
         public void SetMenuBarAllScreens(bool on) { cfg.menuBarAllScreens = on; SaveConfig(); if (cfg.menuBar) { StopMenuBar(); StartMenuBar(); } }
 
         public void ResetLaunchpadHidden()

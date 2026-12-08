@@ -355,7 +355,8 @@ namespace Frost
             closing = false;
             Theme();
             Restyle();
-            double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
+            var ds = dock.DockScreen;
+            double sw = ds.Width, sh = ds.Height;
             // Dock'a yapışık: Launchpad simgesinin üstünde, Dock'un hemen üzerinde açılır
             dock.SetLibraryOpen(true);
             double cx, dockTop;
@@ -364,7 +365,7 @@ namespace Frost
             int cols = (int)Math.Max(5, Math.Min(10, Math.Floor((Math.Min(1200, sw * 0.8) - 26 - 26 - 18) / CellW)));
             Width = cols * CellW + 26 + 26 + 18;
             Height = Math.Max(360, Math.Min(760, dockTop - Gap - 44));
-            Left = Math.Max(12, Math.Min(sw - Width - 12, cx - Width / 2));
+            Left = Math.Max(ds.Left + 12, Math.Min(ds.Right - Width - 12, cx - Width / 2));
             Top = dockTop - Gap - Height;
             anchorX = Math.Max(0.08, Math.Min(0.92, (cx - Left) / Width));
             full = new Rect(Left, Top, Width, Height);
@@ -376,7 +377,7 @@ namespace Frost
             scroll.ScrollToTop();
 
             var sh2 = Shade();
-            sh2.Left = 0; sh2.Top = 0; sh2.Width = sw; sh2.Height = sh;
+            sh2.Left = ds.Left; sh2.Top = ds.Top; sh2.Width = ds.Width; sh2.Height = ds.Height;   // karartma Dock'un ekranında
             sh2.Show();
             sh2.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, TimeSpan.FromMilliseconds(200)));
 

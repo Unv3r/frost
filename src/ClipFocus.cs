@@ -198,7 +198,7 @@ namespace Frost
         {
             if (IsOpen) { HidePanel(); return; }
             prevFg = N.GetForegroundWindow();
-            ShowAt((SystemParameters.PrimaryScreenWidth - W) / 2, SystemParameters.PrimaryScreenHeight * 0.18);
+            var ps = dock.PointerScreen; ShowAt(ps.Left + (ps.Width - W) / 2, ps.Top + ps.Height * 0.18);
         }
 
         protected override void OnBeforeShow()
@@ -399,7 +399,7 @@ namespace Frost
         public static void Show(DockWindow d, FocusTimer ft, bool wasBreak)
         {
             var p = new FocusDonePanel(d, ft, wasBreak);
-            p.ShowAt(SystemParameters.PrimaryScreenWidth - 330, 40);
+            var ps = d.PointerScreen; p.ShowAt(ps.Right - 330, ps.Top + 40);
         }
     }
 }

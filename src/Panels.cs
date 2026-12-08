@@ -31,8 +31,8 @@ namespace Frost
             foreach (var p in anchored) if (p.IsVisible && !p.hiding && where(p)) return true;
             return false;
         }
-        public static bool OpenNearTop { get { return AnyOpen(p => p.Top < 80); } }
-        public static bool OpenNearBottom { get { return AnyOpen(p => p.Top + p.ActualHeight > SystemParameters.PrimaryScreenHeight - 220); } }
+        public static bool OpenNearTop { get { return AnyOpen(p => p.Top - p.dock.ScreenAt(p.Left + 1, p.Top + 1).Top < 80); } }
+        public static bool OpenNearBottom { get { return AnyOpen(p => p.Top + p.ActualHeight > p.dock.DockScreen.Bottom - 220); } }
 
         public FrostPanel(DockWindow d, string title)
         {
@@ -100,9 +100,9 @@ namespace Frost
             OnBeforeShow();
             if (!IsVisible) { Left = -10000; Top = -10000; Show(); }
             UpdateLayout();
-            double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
-            Left = Math.Max(8, Math.Min(sw - ActualWidth - 8, x));
-            Top = Math.Max(8, Math.Min(sh - ActualHeight - 8, y));
+            var scr = dock.ScreenAt(x + 1, y + 1);   // verilen noktanın ekranında kal
+            Left = Math.Max(scr.Left + 8, Math.Min(scr.Right - ActualWidth - 8, x));
+            Top = Math.Max(scr.Top + 8, Math.Min(scr.Bottom - ActualHeight - 8, y));
             shownAt = DateTime.Now;
             anchored.Add(this);
             DockWindow.ForceForeground(hwnd);
@@ -111,7 +111,7 @@ namespace Frost
             if (Motion)
             {
                 // menü çubuğundan açılanlar üst kenardan, ortadakiler biraz yukarıdan büyür
-                origin = new Point(0.5, Top < 80 ? 0 : 0.3);
+                origin = new Point(0.5, Top - scr.Top < 80 ? 0 : 0.3);
                 Animate(true, null);
             }
             else frame.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));

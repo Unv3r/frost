@@ -289,6 +289,8 @@ namespace Frost
             Section(L.T("Davranış"));
             Group(
                 Row(L.T("Otomatik gizle"), null, Segmented(new[] { L.T("Pencere değince"), L.T("Her zaman"), L.T("Sadece tam ekranda") }, new[] { "smart", "always", "never" }, Cfg.autoHide, k => dock.SetAutoHide(k))),
+                Row(L.T("Fareyi izleyen Dock", "Dock follows the pointer"), L.T("Birden fazla ekran bağlıyken fareyi bir ekranın alt kenarına götürüp kısa süre beklet: Dock o ekrana geçer. Kapalıyken Dock ana ekranda kalır.", "With more than one display, rest the pointer on a display's bottom edge for a moment and the Dock moves there. When off, the Dock stays on the main display."),
+                    Switch(Cfg.dockFollowsPointer, on => dock.SetDockFollowsPointer(on))),
                 Row(L.T("Pencereler Dock'un altına girmesin"), L.T("Büyütülmüş pencereler Dock'un üstünde durur"), Switch(Cfg.reserveSpace, on => dock.SetReserveSpace(on))),
                 Row(L.T("Windows görev çubuğunu gizle"), L.T("Gizliyken sistem tepsisine menü çubuğundaki ••• ile ulaşılır"), Switch(Cfg.hideTaskbar, on => dock.SetHideTaskbar(on))));
             Section(L.T("Sağ köşe", "Right corner"));
