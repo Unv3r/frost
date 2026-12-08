@@ -35,11 +35,51 @@ namespace Frost
         [DllImport("gdi32.dll")] public static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
         [DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
 
+        // Windows derleme numarası (manifest olmadan OSVersion 6.2 döner, bu yüzden kayıt defterinden)
+        static int build = -1;
+        public static int WindowsBuild
+        {
+            get
+            {
+                if (build < 0)
+                {
+                    build = 0;
+                    try { var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"); if (k != null) int.TryParse(Convert.ToString(k.GetValue("CurrentBuild")), out build); } catch { }
+                }
+                return build;
+            }
+        }
+        public static bool IsWindows11 { get { return WindowsBuild >= 22000; } }
+
+        // Cam efekti: auto | acrylic | blur | solid. Windows 10'da akrilik, yüksek yenileme hızlı (oyuncu)
+        // farelerle fare ve pencere hareketlerini çok yavaşlatır; "auto" orada sade bulanıklık kullanır.
+        public static string GlassMode = "auto";
+        public static int EffectiveAccent
+        {
+            get
+            {
+                switch (GlassMode)
+                {
+                    case "acrylic": return 4;
+                    case "blur": return 3;
+                    case "solid": return 2;
+                    default: return IsWindows11 ? 4 : 3;
+                }
+            }
+        }
+
         // Windows'un akrilik (buzlu cam) bulanıklığını pencereye uygular. tint: AABBGGRR
         public static void ApplyAcrylic(IntPtr hwnd, bool dark, int tint)
         {
             if (hwnd == IntPtr.Zero) return;
-            var acc = new AccentPolicy { AccentState = 4, AccentFlags = 2, GradientColor = tint };   // ACCENT_ENABLE_ACRYLICBLURBEHIND
+            int state = EffectiveAccent;
+            if (state == 2)   // bulanıklık yok: yarı saydam ton yerine neredeyse opak renk
+            {
+                uint a = (uint)tint >> 24; if (a < 0xEE) a = 0xEE;
+                tint = (int)((a << 24) | ((uint)tint & 0xFFFFFF));
+            }
+            // ACCENT_ENABLE_ACRYLICBLURBEHIND (4) / ACCENT_ENABLE_BLURBEHIND (3) / ACCENT_ENABLE_TRANSPARENTGRADIENT (2)
+            var acc = new AccentPolicy { AccentState = state, AccentFlags = 2, GradientColor = tint };
             int size = Marshal.SizeOf(typeof(AccentPolicy));
             IntPtr p = Marshal.AllocHGlobal(size);
             try

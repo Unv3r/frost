@@ -494,6 +494,16 @@ namespace Frost
                         dock.SetTheme(k);
                         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build));   // pencere de yeni temaya geçsin
                     })));
+            Section(L.T("Cam efekti", "Glass effect"));
+            Group(
+                Row(L.T("Bulanıklık", "Blur"), MB.IsWindows11
+                        ? L.T("Otomatik: bu bilgisayarda akrilik (Windows 11).", "Automatic: acrylic on this PC (Windows 11).")
+                        : L.T("Otomatik: bu bilgisayarda sade bulanıklık. Windows 10'da akrilik, yüksek hızlı farelerle sistemi yavaşlatabilir.", "Automatic: plain blur on this PC. On Windows 10, acrylic can slow the system down with high polling rate mice."),
+                    Segmented(new[] { L.T("Otomatik", "Automatic"), L.T("Akrilik", "Acrylic"), L.T("Bulanık", "Blur"), L.T("Düz", "Solid") }, new[] { "auto", "acrylic", "blur", "solid" }, dock.GlassMode, k =>
+                    {
+                        dock.SetGlassMode(k);
+                        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Build));
+                    })));
             ThemePackSection();
             Section(L.T("Renkler", "Colors"));
             Group(

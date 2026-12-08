@@ -47,6 +47,7 @@ namespace Frost
         public bool hideTaskbar { get; set; }
         public bool reserveSpace { get; set; }
         public string theme { get; set; }    // auto | light | dark
+        public string glassMode { get; set; }   // auto | acrylic | blur | solid
         public string language { get; set; } // auto | tr | en
         public string autoHide { get; set; } // smart (pencere değince) | always | never
         public int bottomGap { get; set; }
@@ -854,6 +855,7 @@ namespace Frost
             if (cfg.launchpadRecent == null) cfg.launchpadRecent = new List<string>();
             if (cfg.launchpadPinned == null) cfg.launchpadPinned = new List<string>();
             MenuBarWindow.AnimateWindows = cfg.windowAnimations;
+            MB.GlassMode = cfg.glassMode ?? "auto";
             cfg.iconSize = Math.Max(28, Math.Min(128, cfg.iconSize));
             cfg.magnifiedSize = Math.Max(cfg.iconSize, Math.Min(196, cfg.magnifiedSize));
             if (cfg.magnifyRange < 1) cfg.magnifyRange = 3.2;
@@ -1718,6 +1720,7 @@ namespace Frost
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
                 case 60: UiProfiler.Run(15000); break;   // test: arayüz iş parçacığını 15 sn örnekle
+                case 66: MB.GlassMode = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); Log("Test: cam efekti " + MB.GlassMode + " (accent " + MB.EffectiveAccent + ", build " + MB.WindowsBuild + ")"); RecreateAll(true); break;   // test: cam efektini kaydetmeden dene
                 case 65: foreach (var q in File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Split(';')) { var xy = q.Split(','); var pt = new POINT { X = int.Parse(xy[0]), Y = int.Parse(xy[1]) }; Log("Nokta " + q + ": ana ekranda=" + N.OnPrimary(pt) + " solu boş=" + N.Free(pt.X - 1, pt.Y) + " altı boş=" + N.Free(pt.X, pt.Y + 1)); } break;   // test: kenar/köşe kararları
                 case 64: { var ms = N.Monitors(); int i = ms.FindIndex(x => SameRect(x.rcMonitor, DockMonitor)); if (ms.Count > 1) MoveToMonitor(ms[(i + 1) % ms.Count].rcMonitor); break; }   // test: Dock sıradaki ekrana
                 case 62: case 63: if (widgets != null) { if (which == 63) widgets.ToggleFront(); Log("Widget örtülü: " + widgets.Covered + ", saat: " + widgets.ClockShown); } break;   // test: widget görünürlük denetimi (63: öne getir/geri gönder)
@@ -3056,6 +3059,8 @@ namespace Frost
         }
 
         public void SetTheme(string t) { cfg.theme = t; SaveConfig(); RecreateAll(true); }
+        public void SetGlassMode(string m) { cfg.glassMode = m; MB.GlassMode = m; SaveConfig(); RecreateAll(true); }
+        public string GlassMode { get { return cfg.glassMode ?? "auto"; } }
 
         // Dil değişince tüm metinler yeniden oluşsun diye Frost kendini yeniden başlatır
         public void SetLanguage(string lang)
