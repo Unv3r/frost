@@ -67,7 +67,15 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 - .NET Framework 4.8, which is built into Windows
 - Optional: the Windows SDK, which enables the media widget. Without it, Frost builds without that widget.
 
-## Install
+## Download
+
+1. Download `Frost-<version>.zip` from [Releases](https://github.com/Unv3r/frost/releases/latest) and extract it.
+2. Double-click **Install Frost.cmd**. It copies Frost to `%LOCALAPPDATA%\Frost`, backs up your taskbar and theme settings once, adds Frost to startup and starts it.
+3. To go back to Windows, double-click **Uninstall Frost.cmd**.
+
+Frost.exe is not code-signed, so Windows SmartScreen may warn the first time; choose *More info → Run anyway*. You can also build it yourself from source (below); the result is the same.
+
+## Install from source
 
 ```powershell
 git clone https://github.com/Unv3r/frost.git
@@ -147,6 +155,10 @@ This compiles every file in `src\` with `csc.exe` from `%WINDIR%\Microsoft.NET\F
 
 Frost sends no telemetry. Network requests: the weather widget sends the city name you type and its coordinates to [Open-Meteo](https://open-meteo.com/); Spotlight's currency conversion fetches exchange rates from [Frankfurter](https://www.frankfurter.app/) only when you type a currency query. Nothing else leaves your computer. Spotlight reads browser bookmarks from their files on this computer; they are never sent anywhere. Dock badges are read from Windows' notification store on this computer. Clipboard history is never written to disk.
 
+## License
+
+[MIT](LICENSE)
+
 ## Notes
 
 Frost is an independent project and is not affiliated with Apple or Microsoft. "macOS" is used only to describe the style.
@@ -159,7 +171,9 @@ Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu c
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
-**Kurulum:** `install.ps1` dosyasını çalıştır. Frost'u derler, görev çubuğu ve tema ayarlarını bir kez yedekler, Windows açılışına ekler ve başlatır.
+**İndirme:** [Sürümler](https://github.com/Unv3r/frost/releases/latest) sayfasından `Frost-<sürüm>.zip` dosyasını indirip aç, **Install Frost.cmd**'ye çift tıkla. Frost imzalı olmadığı için Windows SmartScreen ilk seferde uyarabilir: *Ek bilgi → Yine de çalıştır*. Windows'a dönmek için **Uninstall Frost.cmd**.
+
+**Kaynaktan kurulum:** `install.ps1` dosyasını çalıştır. Frost'u derler, görev çubuğu ve tema ayarlarını bir kez yedekler, Windows açılışına ekler ve başlatır.
 
 **Windows'a dönmek için:** `uninstall.ps1` dosyasını çalıştır. Frost kapanır, başlangıçtan çıkar ve görev çubuğu geri gelir. Ayarların ve notların `%LOCALAPPDATA%\Frost` içinde kalır.
 

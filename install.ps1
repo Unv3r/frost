@@ -5,6 +5,21 @@ $ErrorActionPreference = 'Stop'
 $dir = "$env:LOCALAPPDATA\Frost"
 $exe = "$dir\Frost.exe"
 
+# Release zip: Frost.exe sits next to this script, so copy it in (quitting a running copy first) / Sürüm zip'i: hazır exe'yi kopyala
+$bundled = Join-Path $PSScriptRoot 'Frost.exe'
+if ((Test-Path $bundled) -and ((Resolve-Path $bundled).Path -ne $exe)) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $p = Get-Process Frost -ErrorAction SilentlyContinue
+    if ($p) {
+        Set-Content -Path "$dir\clean-exit.txt" -Value '*' -ErrorAction SilentlyContinue
+        & $p[0].Path --quit
+        for ($i = 0; $i -lt 20 -and (Get-Process Frost -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
+        Get-Process Frost -ErrorAction SilentlyContinue | Stop-Process -Force
+    }
+    Copy-Item $bundled, "$PSScriptRoot\install.ps1", "$PSScriptRoot\uninstall.ps1" $dir -Force
+    Get-ChildItem "$dir\*" -Include *.exe, *.ps1 -File | Unblock-File -ErrorAction SilentlyContinue
+}
+
 if (-not (Test-Path $exe)) {
     if (Test-Path "$PSScriptRoot\build.ps1") { & "$PSScriptRoot\build.ps1" }
     else { throw "Frost.exe not found. Run build.ps1 from the source folder first." }
