@@ -73,6 +73,8 @@ Frost is built only from parts that ship with Windows. It compiles with the C# c
 2. Double-click **Install Frost.cmd**. It copies Frost to `%LOCALAPPDATA%\Frost`, backs up your taskbar and theme settings once, adds Frost to startup and starts it.
 3. To go back to Windows, double-click **Uninstall Frost.cmd**.
 
+If something goes wrong, press **Ctrl+Alt+Shift+Q**: Frost closes at once and the Windows taskbar comes back, even if Frost has frozen. Frost also closes itself the same way if it stops responding or keeps using too much CPU or memory. Its log is in `%LOCALAPPDATA%\Frost\dock.log`; please attach it when you report a problem.
+
 Frost.exe is not code-signed, so Windows SmartScreen may warn the first time; choose *More info → Run anyway*. You can also build it yourself from source (below); the result is the same.
 
 ## Install from source
@@ -171,7 +173,7 @@ Frost, Windows 11 için macOS'tan esinlenen bir masaüstü katmanıdır: buzlu c
 
 Sadece Windows'la gelen bileşenlerle derlenir, hiçbir şey indirmez. Kapatınca normal Windows görev çubuğu geri gelir.
 
-**İndirme:** [Sürümler](https://github.com/Unv3r/frost/releases/latest) sayfasından `Frost-<sürüm>.zip` dosyasını indirip aç, **Install Frost.cmd**'ye çift tıkla. Frost imzalı olmadığı için Windows SmartScreen ilk seferde uyarabilir: *Ek bilgi → Yine de çalıştır*. Windows'a dönmek için **Uninstall Frost.cmd**.
+**İndirme:** [Sürümler](https://github.com/Unv3r/frost/releases/latest) sayfasından `Frost-<sürüm>.zip` dosyasını indirip aç, **Install Frost.cmd**'ye çift tıkla. Frost imzalı olmadığı için Windows SmartScreen ilk seferde uyarabilir: *Ek bilgi → Yine de çalıştır*. Windows'a dönmek için **Uninstall Frost.cmd**. Bir sorun olursa **Ctrl+Alt+Shift+Q**'ya bas: Frost donmuş olsa bile hemen kapanır ve Windows görev çubuğu geri gelir. Frost yanıt vermez ya da sürekli çok fazla işlemci veya bellek kullanırsa kendini de böyle kapatır. Sorun bildirirken `%LOCALAPPDATA%\Frost\dock.log` dosyasını ekle.
 
 **Kaynaktan kurulum:** `install.ps1` dosyasını çalıştır. Frost'u derler, görev çubuğu ve tema ayarlarını bir kez yedekler, Windows açılışına ekler ve başlatır.
 

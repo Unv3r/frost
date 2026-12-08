@@ -46,3 +46,4 @@ foreach ($lnk in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Frost.lnk",
 }
 if (-not (Get-Process Frost -ErrorAction SilentlyContinue)) { Start-Process $exe }
 Write-Host "Frost is on. / Frost açık."
+Write-Host "If anything goes wrong press Ctrl+Alt+Shift+Q. / Bir sorun olursa Ctrl+Alt+Shift+Q'ya bas."

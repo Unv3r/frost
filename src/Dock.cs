@@ -1614,6 +1614,8 @@ namespace Frost
                     }
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
+                case 60: UiProfiler.Run(15000); break;   // test: arayüz iş parçacığını 15 sn örnekle
+                case 61: Log("Test: arayüz 60 sn donduruluyor"); Thread.Sleep(60000); break;   // test: bekçinin donmayı yakalaması
                 case 57: Log("Kenara yerleştirme: " + (dragSnap != null && dragSnap.On ? "açık" : "kapalı") + ", Windows sürükle-yerleştir: " + (DragSnap.WindowsDockMoving ? "açık" : "kapalı")); break;
                 case 54: cfg.calendarIcs = File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Trim(); CalendarEvents.Refresh(true); break;   // test: geçici iCal bağlantısı (boş = kaldır)
                 case 52: { var all = CalendarEvents.All(); var nx = CalendarEvents.Next(); Log("Takvim: " + all.Count + " etkinlik, sıradaki: " + (nx == null ? "yok" : nx.start.ToString("dd.MM HH:mm") + " → " + CalendarEvents.MenuText(nx))); break; }
@@ -3003,10 +3005,78 @@ namespace Frost
         }
 
         // ---------------------------------------------------------- yardımcılar
+        static readonly object logLock = new object();
+        static readonly Dictionary<string, KeyValuePair<DateTime, int>> logRepeats = new Dictionary<string, KeyValuePair<DateTime, int>>();
+
+        // Günlüğe yazar. Aynı ileti bir dakika içinde 3 kereden fazla gelirse (sürekli tekrarlayan bir hata) yazılmaz,
+        // dakika dolunca kaç kez atlandığı yazılır. Dosya 2 MB'ı aşınca dock.old.log olur.
         public static void Log(string s)
         {
-            try { Directory.CreateDirectory(Dir); File.AppendAllText(System.IO.Path.Combine(Dir, "dock.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine); } catch { }
+            try
+            {
+                lock (logLock)
+                {
+                    var now = DateTime.Now;
+                    string key = s == null ? "" : s.Substring(0, Math.Min(160, s.Length));
+                    string skipped = null;
+                    KeyValuePair<DateTime, int> rep;
+                    if (logRepeats.TryGetValue(key, out rep) && (now - rep.Key).TotalSeconds < 60)
+                    {
+                        logRepeats[key] = new KeyValuePair<DateTime, int>(rep.Key, rep.Value + 1);
+                        if (rep.Value + 1 > 3) return;
+                    }
+                    else
+                    {
+                        if (rep.Value > 3) skipped = "(önceki ileti son bir dakikada " + (rep.Value - 3) + " kez daha tekrarlandı)";
+                        logRepeats[key] = new KeyValuePair<DateTime, int>(now, 1);
+                        if (logRepeats.Count > 500) logRepeats.Clear();
+                    }
+                    Directory.CreateDirectory(Dir);
+                    string file = System.IO.Path.Combine(Dir, "dock.log");
+                    var fi = new FileInfo(file);
+                    if (fi.Exists && fi.Length > 2 * 1024 * 1024)
+                    {
+                        string old = System.IO.Path.Combine(Dir, "dock.old.log");
+                        try { File.Delete(old); File.Move(file, old); } catch { }
+                    }
+                    string stamp = now.ToString("yyyy-MM-dd HH:mm:ss") + "  ";
+                    File.AppendAllText(file, (skipped != null ? stamp + skipped + Environment.NewLine : "") + stamp + s + Environment.NewLine);
+                }
+            }
+            catch { }
         }
+
+        // Sorun bildirimlerinde işe yarasın diye açılışta sistemin kısa özeti
+        public static string SystemSummary()
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                sb.Append("Windows ").Append(Environment.OSVersion.Version);
+                try { var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"); if (k != null) sb.Append(" (build ").Append(k.GetValue("CurrentBuild")).Append('.').Append(k.GetValue("UBR")).Append(')'); } catch { }
+                sb.Append(", ").Append(Environment.ProcessorCount).Append(" çekirdek");
+                try
+                {
+                    var ms = new MEMORYSTATUSEX(); ms.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+                    if (GlobalMemoryStatusEx(ref ms)) sb.AppendFormat(", RAM {0:N1} GB", ms.ullTotalPhys / 1073741824.0);
+                } catch { }
+                sb.Append(", WPF çizim düzeyi ").Append(RenderCapability.Tier >> 16).Append(" (0 = yazılımla çizim)");
+                sb.AppendFormat(", ana ekran {0}x{1}", SysMetric(0), SysMetric(1));
+                sb.Append(", ekran sayısı ").Append(SysMetric(80));
+                try { using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) sb.AppendFormat(", ölçek %{0:N0}", g.DpiX / 96 * 100); } catch { }
+                bool battery = false; try { var ps = new SYSTEM_POWER_STATUS(); if (GetSystemPowerStatus(out ps)) battery = ps.BatteryFlag != 128 && ps.BatteryFlag != 255; } catch { }
+                sb.Append(battery ? ", pil var" : ", pil yok");
+                return sb.ToString();
+            }
+            catch (Exception ex) { return "sistem özeti alınamadı: " + ex.Message; }
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+        [StructLayout(LayoutKind.Sequential)]
+        struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
+        [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
+        [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] static extern int SysMetric(int i);
 
         static string Pretty(string json)
         {
@@ -3077,6 +3147,7 @@ namespace Frost
         [STAThread]
         public static int Main(string[] args)
         {
+            UiProfiler.Ui = Thread.CurrentThread;
             if (args.Length > 1 && args[0] == "--guard") return Guard.Run(args[1]);
             if (args.Length > 0 && args[0] == "--quit")
             {
@@ -3103,7 +3174,7 @@ namespace Frost
                 DockWindow w = null;
                 app.DispatcherUnhandledException += (s, e) => { DockWindow.Log("Hata: " + e.Exception); e.Handled = true; };
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => { DockWindow.Log("Ölümcül hata: " + e.ExceptionObject); if (w != null) w.EmergencyRestore(); };
-                DockWindow.Log("Dock başlatıldı.");
+                DockWindow.Log("Dock başlatıldı. " + DockWindow.SystemSummary());
                 app.SessionEnding += (s, e) => DockWindow.Log("Windows oturumu kapanıyor: " + e.ReasonSessionEnding);
                 w = new DockWindow();
                 Guard.Start();   // beklenmedik kapanmada Frost'u yeniden başlatır
