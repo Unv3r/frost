@@ -81,7 +81,7 @@ namespace Frost
 
         void TickLock(POINT p, int sh, bool button)
         {
-            bool inCorner = p.X <= 2 && p.Y >= sh - 3;
+            bool inCorner = N.OnPrimary(p) && p.X <= 2 && p.Y >= sh - 3 && N.Free(-1, p.Y) && N.Free(p.X, sh);   // yalnız gerçek dış köşe
             if (!inCorner) lockArmed = true;
             if (!dock.Config.cornerLock || dock.FullscreenActive || !lockArmed || button || !inCorner) { ResetLock(); return; }
             if (lockHint == null) lockHint = new LockHint();
@@ -102,9 +102,11 @@ namespace Frost
         void TickCorners(POINT p, int sw, int sh, bool button, string bl)
         {
             int which = -1;
-            if (p.X <= 1 && p.Y <= 1) which = 0;
-            else if (p.X >= sw - 2 && p.Y <= 1) which = 1;
-            else if (p.X <= 1 && p.Y >= sh - 2) which = 2;
+            // köşe yalnızca ana ekranın dış köşesiyse sayılır: ötesinde başka ekran varsa fare oradan geçip gider
+            if (!N.OnPrimary(p)) which = -1;
+            else if (p.X <= 1 && p.Y <= 1 && N.Free(-1, p.Y) && N.Free(p.X, -1)) which = 0;
+            else if (p.X >= sw - 2 && p.Y <= 1 && N.Free(sw, p.Y) && N.Free(p.X, -1)) which = 1;
+            else if (p.X <= 1 && p.Y >= sh - 2 && N.Free(-1, p.Y) && N.Free(p.X, sh)) which = 2;
             if (which != cornerIn) { cornerIn = which; cornerSince = DateTime.Now; cornerFired = false; return; }
             if (which >= 0 && button) cornerFired = true;   // pencere sürüklenip köşede bırakılınca köşe eylemi çalışmasın
             if (which < 0 || cornerFired || dock.FullscreenActive) return;
@@ -132,7 +134,7 @@ namespace Frost
             if (bl == "lock") TickLock(p, sh, button); else ResetLock();
             TickCorners(p, sw, sh, button, bl);
             if (!dock.Config.cornerPeek || DesktopShown) { if (peeking) Peek(false); inSince = DateTime.MinValue; return; }
-            bool inCorner = p.X >= sw - 3 && p.Y >= sh - 3;
+            bool inCorner = N.OnPrimary(p) && p.X >= sw - 3 && p.Y >= sh - 3 && N.Free(sw, p.Y) && N.Free(p.X, sh);
             if (testHold) return;
             if (inCorner && !button)
             {

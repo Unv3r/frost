@@ -153,8 +153,8 @@ namespace Frost
 
             POINT p; N.GetCursorPos(out p);
             double stripRight = (StripW + 6) * dpi;
-            bool edge = p.X <= 2;
-            bool over = IsVisible && p.X < stripRight && p.Y >= Top * dpi && p.Y <= (Top + ActualHeight) * dpi;
+            bool edge = N.OnPrimary(p) && p.X <= 2 && N.Free(-1, p.Y);
+            bool over = IsVisible && N.OnPrimary(p) && p.X < stripRight && p.Y >= Top * dpi && p.Y <= (Top + ActualHeight) * dpi;
             bool show = vis.Count > 0 && !FullScreen(fg) && (!StageOverlaps(stripRight) || edge || over);
             if (show && !IsVisible) { Show(); Center(); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))); }
             else if (!show && IsVisible) Hide();

@@ -309,6 +309,12 @@ namespace Frost
             return monCache;
         }
 
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+        // Bu noktada hiçbir ekran yok mu? (kenarın ötesi boşsa fare orada durur; başka ekran varsa geçip gider)
+        public static bool Free(int x, int y) { return MonitorFromPoint(new POINT { X = x, Y = y }, 0) == IntPtr.Zero; }   // MONITOR_DEFAULTTONULL
+        // Nokta ana ekranda mı? (ana ekranın sol üst köşesi her zaman 0,0; diğer ekranlar eksi ya da ötede olabilir)
+        public static bool OnPrimary(POINT p) { return p.X >= 0 && p.Y >= 0 && p.X < GetSystemMetricsRaw(0) && p.Y < GetSystemMetricsRaw(1); }
+
         // Diğer ekranlardaki Windows görev çubukları
         public static List<IntPtr> SecondaryTaskbars()
         {
@@ -1712,6 +1718,7 @@ namespace Frost
                 case 58: SnapAssist.Close2(); break;   // test: diğer yarı önerisini kapat
                 case 59: if (launchpad != null) Log("Yönetici: " + string.Join(" | ", launchpad.Apps.Where(a => System.Text.RegularExpressions.Regex.IsMatch(a.name, "PowerShell|Komut|Command|Terminal|Notepad|Spotify|Ayarlar", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(a => a.name + "=" + LaunchpadWindow.CanElevate(a)))); break;   // test: yönetici olarak açılabilenler
                 case 60: UiProfiler.Run(15000); break;   // test: arayüz iş parçacığını 15 sn örnekle
+                case 65: foreach (var q in File.ReadAllText(System.IO.Path.Combine(Dir, "test-query.txt")).Split(';')) { var xy = q.Split(','); var pt = new POINT { X = int.Parse(xy[0]), Y = int.Parse(xy[1]) }; Log("Nokta " + q + ": ana ekranda=" + N.OnPrimary(pt) + " solu boş=" + N.Free(pt.X - 1, pt.Y) + " altı boş=" + N.Free(pt.X, pt.Y + 1)); } break;   // test: kenar/köşe kararları
                 case 64: { var ms = N.Monitors(); int i = ms.FindIndex(x => SameRect(x.rcMonitor, DockMonitor)); if (ms.Count > 1) MoveToMonitor(ms[(i + 1) % ms.Count].rcMonitor); break; }   // test: Dock sıradaki ekrana
                 case 62: case 63: if (widgets != null) { if (which == 63) widgets.ToggleFront(); Log("Widget örtülü: " + widgets.Covered + ", saat: " + widgets.ClockShown); } break;   // test: widget görünürlük denetimi (63: öne getir/geri gönder)
                 case 61: Log("Test: arayüz 60 sn donduruluyor"); Thread.Sleep(60000); break;   // test: bekçinin donmayı yakalaması

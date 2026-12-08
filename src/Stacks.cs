@@ -436,7 +436,7 @@ namespace Frost
             bool button = (N.GetAsyncKeyState(0x01) & 0x8000) != 0;
             if (!front)
             {
-                bool atEdge = OnLeft ? p.X <= 1 : p.X >= sw - 2;
+                bool atEdge = N.OnPrimary(p) && (OnLeft ? p.X <= 1 && N.Free(-1, p.Y) : p.X >= sw - 2 && N.Free(sw, p.Y));   // ötesinde ekran varsa kenar değil
                 bool midBand = p.Y > 90 * dpi && p.Y < sh - 140 * dpi;   // köşelerden uzak dur (sol alt: ekran kilidi)
                 if (atEdge && midBand && !dock.FullscreenActive)
                 {
