@@ -316,7 +316,9 @@ namespace Frost
             Section(L.T("Menü çubuğu"));
             Group(
                 Row(L.T("Menü çubuğunu göster"), null, Switch(Cfg.menuBar, on => dock.SetMenuBar(on))),
-                Row(L.T("Otomatik gizle"), L.T("Fare ekranın üst kenarına gelince görünür"), Switch(Cfg.menuBarAutoHide, on => dock.SetMenuBarAutoHide(on))));
+                Row(L.T("Otomatik gizle"), L.T("Fare ekranın üst kenarına gelince görünür"), Switch(Cfg.menuBarAutoHide, on => dock.SetMenuBarAutoHide(on))),
+                Row(L.T("Tüm ekranlarda göster", "Show on all displays"), L.T("Birden fazla ekran bağlıyken her ekranın üstünde bir menü çubuğu olur; sistem tepsisi ana ekrandakinde durur.", "With more than one display, each display gets its own menu bar; the system tray stays on the main display's bar."),
+                    Switch(Cfg.menuBarAllScreens, on => dock.SetMenuBarAllScreens(on))));
             Section(L.T("Saat ve durum"));
             Group(
                 Row(L.T("Saate tıklayınca takvim", "Calendar when clicking the clock"), L.T("Ay görünümü, hafta numaraları, resmi tatiller ve bayramlar. Kapalıyken Windows bildirim merkezi açılır.", "Month view, week numbers and public holidays. When off, the Windows notification center opens."),

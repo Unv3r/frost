@@ -22,6 +22,7 @@ Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Frost.lnk') -E
 Add-Type -Namespace FrostUninstall -Name Tb -MemberDefinition @'
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 [StructLayout(LayoutKind.Sequential)] public struct ABD { public int cb; public IntPtr h; public uint msg; public uint edge; public RECT rc; public IntPtr lp; }
 [DllImport("shell32.dll")] public static extern uint SHAppBarMessage(uint m, ref ABD d);
@@ -29,6 +30,7 @@ public static void Restore(int state) {
     IntPtr t = FindWindow("Shell_TrayWnd", null); if (t == IntPtr.Zero) return;
     if (state >= 0) { var d = new ABD(); d.cb = Marshal.SizeOf(typeof(ABD)); d.h = t; d.lp = (IntPtr)state; SHAppBarMessage(10, ref d); }
     ShowWindow(t, 5);
+    IntPtr s = IntPtr.Zero; while ((s = FindWindowEx(IntPtr.Zero, s, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) ShowWindow(s, 5);   // other screens
 }
 '@
 $state = -1

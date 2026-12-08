@@ -160,6 +160,7 @@ namespace Frost
         public string wallpaperOriginal { get; set; }
         public bool minimizeToCorner { get; set; }    // küçültülen pencereler Dock'un sağında kutucuk olarak
         public bool dockDownloads { get; set; }       // Dock'ta İndirilenler yığını
+        public bool menuBarAllScreens { get; set; }   // her ekranda bir menü çubuğu
 
         public DockConfig()
         {
@@ -190,7 +191,7 @@ namespace Frost
             minimizeAnim = dragSnap = snapAssist = accentWallpaper = focusDimBlur = focusDimWithTimer = focusDimHotkey = true;
             dockIconStyle = "uniform";
             screenCorners = menuBarWallpaper = panelMotion = startupGreeting = liveWallpaperBattery = widgetReminders = widgetDevices = true;
-            minimizeToCorner = dockDownloads = true;
+            minimizeToCorner = dockDownloads = menuBarAllScreens = true;
             screenCornerRadius = 12; liveWallpaper = "off"; themePacks = new List<ThemePack>();
             spotlight = true; spotlightHotkey = "alt+space"; controlCenter = true; systemHud = true; menuTray = true; menuEvent = true; missionHotkey = true; workspaceLaunch = true;
             clipboardHistory = true; menuFocus = true; focusMinutes = 25; screenshotHotkeys = true; screenshotDest = "folder"; screenshotClipboard = true;
@@ -285,6 +286,30 @@ namespace Frost
                 if (pid != self) return h;
             }
             return IntPtr.Zero;
+        }
+        delegate bool MonitorEnumProc(IntPtr m, IntPtr hdc, ref RECT r, IntPtr data);
+        [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc fn, IntPtr data);
+
+        // Bağlı ekranlar (fiziksel piksel, ana ekran ilk sırada)
+        public static List<MONITORINFO> Monitors()
+        {
+            var list = new List<MONITORINFO>();
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr hdc, ref RECT r, IntPtr data) =>
+            {
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+                if (GetMonitorInfo(m, ref mi)) list.Add(mi);
+                return true;
+            }, IntPtr.Zero);
+            return list.OrderByDescending(x => (x.dwFlags & 1) != 0).ToList();   // MONITORINFOF_PRIMARY
+        }
+
+        // Diğer ekranlardaki Windows görev çubukları
+        public static List<IntPtr> SecondaryTaskbars()
+        {
+            var list = new List<IntPtr>();
+            IntPtr h = IntPtr.Zero;
+            while ((h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) list.Add(h);
+            return list;
         }
         [DllImport("user32.dll", EntryPoint = "GetCursorPos")] static extern bool GetCursorPosRaw(out POINT p);
         [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")] static extern int GetSystemMetricsRaw(int i);
@@ -939,7 +964,7 @@ namespace Frost
             if (lastWins != null) SyncMinis(lastWins);
             RebuildPanel();
             Reposition();
-            if (live) { SetAppBarPos(); RefreshRunning(); if (menubar != null) menubar.ApplyTheme(); }
+            if (live) { SetAppBarPos(); RefreshRunning(); foreach (var b in Bars) b.ApplyTheme(); }
         }
 
         DockEntry CreateEntry(DockItemConfig c, bool isPinned)
@@ -1166,6 +1191,7 @@ namespace Frost
             d.lParam = (IntPtr)(st | 1);                 // ABS_AUTOHIDE
             N.SHAppBarMessage(10, ref d);                // ABM_SETSTATE
             N.ShowWindow(tray, 0);
+            foreach (var t in N.SecondaryTaskbars()) N.ShowWindow(t, 0);   // diğer ekranlarınkiler (otomatik gizleme ayarı hepsinde ortak)
         }
 
         void ShowTaskbar()
@@ -1180,6 +1206,7 @@ namespace Frost
                 }
                 N.ShowWindow(tray, 5);
             }
+            foreach (var t in N.SecondaryTaskbars()) N.ShowWindow(t, 5);
             cfg.savedTaskbarState = -1;
             SaveConfig();
         }
@@ -1224,7 +1251,7 @@ namespace Frost
 
         void OnDisplayChanged(object s, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(() => { Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); corners.Reposition(); if (live != null && live.NeedsRebuild) SetLiveWallpaper(cfg.liveWallpaper); }));
+            Dispatcher.BeginInvoke(new Action(() => { if (cfg.menuBar && Bars.Any()) { StopMenuBar(); StartMenuBar(); } foreach (var t in N.SecondaryTaskbars()) if (cfg.hideTaskbar) N.ShowWindow(t, 0); Reposition(); SetAppBarPos(); if (corner != null) corner.Reposition(); if (stacks != null) stacks.Reposition(); if (widgets != null) widgets.Reposition(); corners.Reposition(); if (live != null && live.NeedsRebuild) SetLiveWallpaper(cfg.liveWallpaper); }));
         }
 
         void OnPrefChanged(object s, UserPreferenceChangedEventArgs e)
@@ -1245,10 +1272,11 @@ namespace Frost
             taskbarRevealed = tray != IntPtr.Zero && (DateTime.Now < revealUntil || (fg == tray && revealUntil > DateTime.MinValue));
             if (!taskbarRevealed) revealUntil = DateTime.MinValue;
             if (cfg.hideTaskbar && !taskbarRevealed && tray != IntPtr.Zero && N.IsWindowVisible(tray)) N.ShowWindow(tray, 0);
+            if (cfg.hideTaskbar && !taskbarRevealed) foreach (var t in N.SecondaryTaskbars()) if (N.IsWindowVisible(t)) N.ShowWindow(t, 0);
             fsActive = IsFullscreen(fg);
             overlapActive = cfg.autoHide == "smart" && !fsActive && Overlaps(fg);
             if (++abCheck % 5 == 0) CheckAppBar();
-            if (menubar != null) menubar.Watch(fg, fsActive);
+            foreach (var b in Bars) b.Watch(fg, fsActive);
             if (cfg.focusDimWithTimer && !cfg.focusDim && focus != null)   // odak oturumu sürerken otomatik karartma
             {
                 bool want = focus.Running && !focus.IsBreak;
@@ -1318,7 +1346,7 @@ namespace Frost
 
         public void SetScreenCornerRadius(int r) { cfg.screenCornerRadius = r; SaveConfig(); if (cfg.screenCorners) corners.Enable(r); }
 
-        public void SetMenuBarWallpaper(bool on) { cfg.menuBarWallpaper = on; SaveConfig(); if (menubar != null) menubar.ApplyTheme(); }
+        public void SetMenuBarWallpaper(bool on) { cfg.menuBarWallpaper = on; SaveConfig(); foreach (var b in Bars) b.ApplyTheme(); }
 
         public void SetPanelMotion(bool on) { cfg.panelMotion = on; SaveConfig(); FrostPanel.MotionEnabled = on; }
 
@@ -1742,7 +1770,9 @@ namespace Frost
         }
 
         // ---------------------------------------------------------- menü çubuğu için yardımcılar
-        MenuBarWindow menubar;
+        MenuBarWindow menubar;                                   // ana ekrandaki
+        readonly List<MenuBarWindow> extraBars = new List<MenuBarWindow>();   // diğer ekranlardakiler
+        IEnumerable<MenuBarWindow> Bars { get { if (menubar != null) yield return menubar; foreach (var b in extraBars) yield return b; } }
         bool taskbarRevealed;
         DateTime revealUntil = DateTime.MinValue;
         public bool IsDark { get { return dark; } }
@@ -1794,8 +1824,16 @@ namespace Frost
         {
             if (cfg.menuTray) { try { TrayHost.Start(); } catch (Exception tEx) { Log("Tepsi: " + tEx.Message); } }
             if (menubar != null) return;
-            try { menubar = new MenuBarWindow(this); menubar.Show(); }
-            catch (Exception ex) { Log("Menü çubuğu açılamadı: " + ex); menubar = null; }
+            var mons = N.Monitors();
+            RECT primary = mons.Count > 0 ? mons[0].rcMonitor : new RECT { Right = (int)(SystemParameters.PrimaryScreenWidth * dpi), Bottom = (int)(SystemParameters.PrimaryScreenHeight * dpi) };
+            try { menubar = new MenuBarWindow(this, primary, true); menubar.Show(); }
+            catch (Exception ex) { Log("Menü çubuğu açılamadı: " + ex); menubar = null; return; }
+            if (!cfg.menuBarAllScreens) return;
+            foreach (var m in mons.Skip(1))
+            {
+                try { var b = new MenuBarWindow(this, m.rcMonitor, false); b.Show(); extraBars.Add(b); }
+                catch (Exception ex) { Log("Menü çubuğu (diğer ekran) açılamadı: " + ex.Message); }
+            }
         }
 
         public void SetMenuBar(bool on)
@@ -1807,6 +1845,8 @@ namespace Frost
         void StopMenuBar()
         {
             try { if (trayPanel != null) trayPanel.HidePanel(); TrayHost.Stop(); } catch { }
+            foreach (var b in extraBars) { try { b.Shutdown(); } catch { } }
+            extraBars.Clear();
             if (menubar == null) return;
             try { menubar.Shutdown(); } catch { }
             menubar = null;
@@ -1840,7 +1880,7 @@ namespace Frost
             peekReveal = on;
             POINT p; N.GetCursorPos(out p);
             UpdateVisibility(p);
-            if (menubar != null) menubar.SetPeekReveal(on);
+            foreach (var b in Bars) b.SetPeekReveal(on);
         }
 
         void SetShown(bool show)
@@ -2973,12 +3013,13 @@ namespace Frost
 
         public void SetMenuBarAutoHide(bool on)
         {
-            if (menubar != null) menubar.SetAutoHide(on);
+            if (Bars.Any()) foreach (var b in Bars) b.SetAutoHide(on);
             else { cfg.menuBarAutoHide = on; SaveConfig(); }
         }
 
-        public void RefreshMenuBar() { if (menubar != null) menubar.ApplyTheme(); }
-        public void ApplyMenuStatusIcons() { if (menubar != null) menubar.ApplyStatusIcons(); }
+        public void RefreshMenuBar() { foreach (var b in Bars) b.ApplyTheme(); }
+        public void ApplyMenuStatusIcons() { foreach (var b in Bars) b.ApplyStatusIcons(); }
+        public void SetMenuBarAllScreens(bool on) { cfg.menuBarAllScreens = on; SaveConfig(); if (cfg.menuBar) { StopMenuBar(); StartMenuBar(); } }
 
         public void ResetLaunchpadHidden()
         {

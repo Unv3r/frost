@@ -97,6 +97,7 @@ namespace Frost
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string title);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
 
         // Frost açıkken sağlığını izler. Frost'un arayüzü donarsa (yaklaşık 25 sn yanıt vermezse),
@@ -192,6 +193,8 @@ namespace Frost
                     SHAppBarMessage(10, ref d);   // ABM_SETSTATE
                 }
                 N.ShowWindow(tray, 5);
+                IntPtr sec = IntPtr.Zero;
+                while ((sec = FindWindowExW(IntPtr.Zero, sec, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) N.ShowWindow(sec, 5);
             }
             catch { }
         }

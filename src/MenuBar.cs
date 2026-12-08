@@ -186,6 +186,10 @@ namespace Frost
 
         readonly DockWindow dock;
         IntPtr hwnd; double dpi = 1;
+        RECT mon;            // bulunduğu ekran (fiziksel piksel)
+        readonly bool primary;
+        double MonTop { get { return mon.Top / dpi; } }
+        public bool IsPrimary { get { return primary; } }
         Grid rootGrid; Border bar;
         bool AutoHideAlways { get { return dock.Config.menuBarAutoHide; } }
         bool WantHidden { get { return fsActive || AutoHideAlways; } }
@@ -207,14 +211,15 @@ namespace Frost
         IAudioEndpointVolume vol;
         int tick, watchCount;
 
-        public MenuBarWindow(DockWindow d)
+        public MenuBarWindow(DockWindow d, RECT monitor, bool isPrimary)
         {
-            dock = d;
+            dock = d; mon = monitor; primary = isPrimary;
+            dpi = d.Dpi > 0 ? d.Dpi : 1;
             Title = "Frost Menü Çubuğu";
             // Katmanlı (AllowsTransparency) pencere yerine normal pencere: Windows'un akrilik bulanıklığı ancak böyle çalışır
             WindowStyle = WindowStyle.None; AllowsTransparency = false; Background = Brushes.Transparent;
             ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize; ShowActivated = false;
-            Left = 0; Top = AutoHideAlways ? -H - 2 : 0; Width = SystemParameters.PrimaryScreenWidth; Height = H;
+            Left = mon.Left / dpi; Top = AutoHideAlways ? MonTop - H - 2 : MonTop; Width = (mon.Right - mon.Left) / dpi; Height = H;
             shownState = !AutoHideAlways;
 
             rootGrid = new Grid { Background = Brushes.Transparent };
@@ -325,6 +330,7 @@ namespace Frost
             right.Children.Add(statsItem);
 
             trayItem = Item(Glyph("", 15), b => dock.ToggleTray(b.PointToScreen(new Point(0, 0)).X / dpi - 8), null);   // sistem tepsisi: Frost paneli (kapalıysa Windows görev çubuğu)
+            if (!primary) trayItem.Visibility = Visibility.Collapsed;   // sistem tepsisi tek: ana ekrandaki çubukta
             right.Children.Add(trayItem);
             langText = Text("TR", false); langText.FontSize = 12.5; langText.FontWeight = FontWeights.SemiBold;
             langItem = Item(langText, b => DockWindow.SendCombo(0x5B, 0x20), null);                               // Win+Space
@@ -390,7 +396,7 @@ namespace Frost
             if (clockText == null) return;
             try
             {
-                if (trayItem != null && trayItem.IsVisible)
+                if (primary && trayItem != null && trayItem.IsVisible)
                 {
                     var tl = trayItem.PointToScreen(new Point(0, 0));
                     TrayHost.Anchor = new Int32Rect((int)tl.X, (int)tl.Y, (int)(trayItem.ActualWidth * dpi), (int)(trayItem.ActualHeight * dpi));
@@ -534,7 +540,7 @@ namespace Frost
         // ---------------------------------------------------------- Dock'tan gelen durum (400 ms'de bir)
         public void Watch(IntPtr fg, bool fullscreen)
         {
-            fsActive = fullscreen;
+            fsActive = fullscreen && hwnd != IntPtr.Zero && N.MonitorFromWindow(fg, 2) == N.MonitorFromWindow(hwnd, 2);   // yalnız kendi ekranındaki tam ekran
             if (fg != IntPtr.Zero && fg != activeHwnd && !IsOwn(fg))
             {
                 var cb = new StringBuilder(64); N.GetClassName(fg, cb, 64);
@@ -573,7 +579,7 @@ namespace Frost
             {
                 // Akıllı açılma: fare üst kenarda ~0,65 sn hareketsiz durmalı. Kenar boyunca gezinmek
                 // (Chrome sekmeleri, pencerenin X düğmesi) ya da fare düğmesine basmak sayacı sıfırlar.
-                if (p.Y <= 1 && !button)
+                if (p.Y <= mon.Top + 1 && p.X >= mon.Left && p.X < mon.Right && !button)
                 {
                     if (edgeSince == DateTime.MinValue || Math.Abs(p.X - edgeX) > 40) { edgeSince = DateTime.Now; edgeX = p.X; }
                     else if ((DateTime.Now - edgeSince).TotalMilliseconds >= 650) { peek = true; lastOver = DateTime.Now; edgeSince = DateTime.MinValue; }
@@ -582,7 +588,7 @@ namespace Frost
             }
             else
             {
-                bool overBar = p.Y <= hpx + 4;
+                bool overBar = p.Y <= mon.Top + hpx + 4 && p.X >= mon.Left && p.X < mon.Right;
                 if (overBar || menuOpen || FrostPanel.OpenNearTop) lastOver = DateTime.Now;   // menü çubuğundan açılan panel açıkken çekilme
                 else if (button || (DateTime.Now - lastOver).TotalMilliseconds > 350) peek = false;   // başka yere tıklayınca hemen çekil
             }
@@ -596,7 +602,7 @@ namespace Frost
             shownState = show;
             if (show && !IsVisible) Show();
             // pencerenin kendisi yukarı kayar (bulanık zemin de onunla birlikte gider)
-            var a = new DoubleAnimation(show ? 0 : -H - 2, TimeSpan.FromMilliseconds(show ? 180 : 220))
+            var a = new DoubleAnimation(show ? MonTop : MonTop - H - 2, TimeSpan.FromMilliseconds(show ? 180 : 220))
             {
                 EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn }
             };
@@ -672,9 +678,9 @@ namespace Frost
         void SetAppBarPos()
         {
             if (!abRegistered) return;
-            int sw = (int)Math.Round(SystemParameters.PrimaryScreenWidth * dpi), h = (int)Math.Round(H * dpi);
+            int h = (int)Math.Round(H * dpi);
             var d = Abd(); d.uEdge = 1;   // ABE_TOP
-            d.rc = new RECT { Left = 0, Top = 0, Right = sw, Bottom = h };
+            d.rc = new RECT { Left = mon.Left, Top = mon.Top, Right = mon.Right, Bottom = mon.Top + h };
             N.SHAppBarMessage(2, ref d);
             d.rc.Bottom = d.rc.Top + h;
             N.SHAppBarMessage(3, ref d);
@@ -691,9 +697,9 @@ namespace Frost
         void CheckAppBar()
         {
             if (!IsVisible || fsActive || AutoHideAlways || hwnd == IntPtr.Zero) return;
-            RECT wa;
-            if (!N.SystemParametersInfo(0x30, 0, out wa, 0)) return;
-            if (wa.Top < (int)Math.Round(H * dpi) - 1)
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+            if (!N.GetMonitorInfo(N.MonitorFromWindow(hwnd, 2), ref mi)) return;
+            if (mi.rcWork.Top < mon.Top + (int)Math.Round(H * dpi) - 1)
             {
                 if (abRegistered) UnregisterAppBar();
                 RegisterAppBar();
