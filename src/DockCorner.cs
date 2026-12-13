@@ -182,7 +182,7 @@ namespace Frost
             HidePreview();
             panel.IsHitTestVisible = false;   // ayarlarken simgeler donar
             // pencere en büyük boyuta yer açsın: sürerken pencere boyutu hiç değişmesin
-            double maxH = Math.Max(cfg.magnifiedSize - cfg.iconSize + 80, 80 * 1.6) + DotH + Pad * 2 + cfg.bottomGap + 46;
+            double maxH = Math.Max(cfg.magnifiedSize - cfg.iconSize + 80, 80 * 1.6) + DotH + Pad * 2 + DockGap + 46;
             if (Height < maxH) { Height = maxH; Top = DockScreen.Bottom - maxH; }
         }
 
@@ -223,7 +223,7 @@ namespace Frost
             double cur = cfg.iconSize;
             foreach (var sl in layout) if (sl.entry != null) { cur = sl.entry.size; break; }
             bg.Height = cur + DotH + Pad * 2;
-            bg.CornerRadius = new CornerRadius(Math.Round(bg.Height * 0.3));
+            bg.CornerRadius = BgRadius(bg.Height);
             double g = Gap;
             foreach (UIElement c in panel.Children)
             {

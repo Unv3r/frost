@@ -229,6 +229,11 @@ namespace Frost
         RECT mon;            // bulunduğu ekran (fiziksel piksel)
         readonly bool primary;
         double MonTop { get { return mon.Top / dpi; } }
+        // Ada görünümü: ekranın ortasında, üstten biraz aşağıda duran siyah hap (Dynamic Island benzeri)
+        const double Gap = 6;
+        bool Island { get { return dock.Config.menuBarStyle != "bar"; } }
+        double ShownTop { get { return Island ? MonTop + Gap : MonTop; } }
+        double Reserve { get { return Island ? H + Gap + 4 : H; } }   // üstte ayrılan alan (WPF birimi)
         public bool IsPrimary { get { return primary; } }
         Grid rootGrid; Border bar;
         bool AutoHideAlways { get { return dock.Config.menuBarAutoHide; } }
@@ -259,16 +264,25 @@ namespace Frost
             // Katmanlı (AllowsTransparency) pencere yerine normal pencere: Windows'un akrilik bulanıklığı ancak böyle çalışır
             WindowStyle = WindowStyle.None; AllowsTransparency = false; Background = Brushes.Transparent;
             ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize; ShowActivated = false;
-            Left = mon.Left / dpi; Top = AutoHideAlways ? MonTop - H - 2 : MonTop; Width = (mon.Right - mon.Left) / dpi; Height = H;
+            Top = AutoHideAlways ? MonTop - H - 2 : ShownTop; Height = H;
+            if (Island) { AllowsTransparency = true; SizeToContent = SizeToContent.Width; Left = (mon.Left + (mon.Right - mon.Left) / 2) / dpi - 300; SizeChanged += (s, e) => FitIsland(); Loaded += (s, e) => FitIsland(); ContentRendered += (s, e) => FitIsland(); }
+            else { Left = mon.Left / dpi; Width = (mon.Right - mon.Left) / dpi; }
             shownState = !AutoHideAlways;
 
             rootGrid = new Grid { Background = Brushes.Transparent };
             TextOptions.SetTextFormattingMode(rootGrid, TextFormattingMode.Display);
             rootGrid.MouseRightButtonUp += (s, e) => { e.Handled = true; BarMenu(); };
             bar = new Border { Height = H, VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
-            var dp = new DockPanel { LastChildFill = false, Margin = new Thickness(10, 0, 10, 0) };
+            var dp = new DockPanel { LastChildFill = false, Margin = Island ? new Thickness(12, 0, 12, 0) : new Thickness(10, 0, 10, 0) };
             left = new StackPanel { Orientation = Orientation.Horizontal };
             right = new StackPanel { Orientation = Orientation.Horizontal };
+            if (Island)   // ada: kendi çizdiğimiz yuvarlak siyah zemin (saydam pencere; akrilik gerekmez, ada zaten opak)
+            {
+                bar.BorderThickness = new Thickness(0); bar.CornerRadius = new CornerRadius(H / 2);
+                bar.Background = B("#FA050505");
+                left.Margin = new Thickness(0, 0, 36, 0);
+                islandDp = dp;
+            }
             DockPanel.SetDock(left, Dock.Left);
             DockPanel.SetDock(right, Dock.Right);
             dp.Children.Add(left);
@@ -296,7 +310,7 @@ namespace Frost
         static Brush B(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
 
         // Menü çubuğu, arkasındaki duvar kâğıdına göre açık ya da koyu olur (macOS gibi); kapalıysa sistem temasına uyar
-        bool BarDark { get { var t = Accent.TopDark; return dock.Config.menuBarWallpaper && t.HasValue ? t.Value : dock.IsDark; } }
+        bool BarDark { get { if (Island) return true; var t = Accent.TopDark; return dock.Config.menuBarWallpaper && t.HasValue ? t.Value : dock.IsDark; } }
         bool appliedDark;
         public bool NeedsTheme { get { return appliedDark != BarDark; } }
 
@@ -318,7 +332,20 @@ namespace Frost
             if (hwnd == IntPtr.Zero) return;
             bool dark = BarDark;
             // renk biçimi AABBGGRR
+            if (Island) return;   // ada kendi zeminini çizer
             MB.ApplyAcrylic(hwnd, dark, Accent.MixTint(dark ? unchecked((int)0x8C1E1C1C) : unchecked((int)0x66F6F3F3), dark, 0.08));
+        }
+
+        // Adayı ekranın ortasına al. Genişlik içerikle büyür; küçük oynamalarda (saniyelik CPU/ağ değerleri)
+        // daralmaz ki ada her saniye titremesin, ancak belirgin daralmada (ör. uygulama adı kısaldı) küçülür.
+        DockPanel islandDp;
+        void FitIsland()
+        {
+            if (!Island || islandDp == null || ActualWidth <= 0) return;
+            double natural = Math.Ceiling(islandDp.DesiredSize.Width);
+            if (natural > rootGrid.MinWidth || natural < rootGrid.MinWidth - 48) rootGrid.MinWidth = natural;
+            double l = Math.Round((mon.Left + (mon.Right - mon.Left) / 2.0) / dpi - ActualWidth / 2);
+            if (Math.Abs(Left - l) > 0.5) Left = l;
         }
 
         TextBlock Text(string s, bool bold)
@@ -434,6 +461,7 @@ namespace Frost
         void Refresh()
         {
             if (clockText == null) return;
+            FitIsland();
             try
             {
                 if (primary && trayItem != null && trayItem.IsVisible)
@@ -613,7 +641,7 @@ namespace Frost
         {
             if (!WantHidden) { peek = false; edgeTimer.Stop(); UpdateShown(); return; }
             POINT p; N.GetCursorPos(out p);
-            double hpx = H * dpi;
+            double hpx = (Island ? H + Gap : H) * dpi;
             bool button = (N.GetAsyncKeyState(0x01) & 0x8000) != 0 || (N.GetAsyncKeyState(0x02) & 0x8000) != 0;
             if (!peek)
             {
@@ -642,7 +670,7 @@ namespace Frost
             shownState = show;
             if (show && !IsVisible) Show();
             // pencerenin kendisi yukarı kayar (bulanık zemin de onunla birlikte gider)
-            var a = new DoubleAnimation(show ? MonTop : MonTop - H - 2, TimeSpan.FromMilliseconds(show ? 180 : 220))
+            var a = new DoubleAnimation(show ? ShownTop : MonTop - H - 2, TimeSpan.FromMilliseconds(show ? 180 : 220))
             {
                 EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn }
             };
@@ -687,7 +715,7 @@ namespace Frost
             var src = HwndSource.FromHwnd(hwnd);
             src.AddHook(WndProc);
             if (src.CompositionTarget != null) dpi = src.CompositionTarget.TransformToDevice.M11;
-            MB.PrepareGlass(src);   // WPF arka planı saydam, kenarlıksız: bulanıklık görünsün
+            if (!Island) MB.PrepareGlass(src);   // WPF arka planı saydam, kenarlıksız: bulanıklık görünsün
             ApplyBlur();
             abMsg = N.RegisterWindowMessage("FrostMenuBarAppBar");
             tbCreatedMsg = N.RegisterWindowMessage("TaskbarCreated");
@@ -718,7 +746,7 @@ namespace Frost
         void SetAppBarPos()
         {
             if (!abRegistered) return;
-            int h = (int)Math.Round(H * dpi);
+            int h = (int)Math.Round(Reserve * dpi);
             var d = Abd(); d.uEdge = 1;   // ABE_TOP
             d.rc = new RECT { Left = mon.Left, Top = mon.Top, Right = mon.Right, Bottom = mon.Top + h };
             N.SHAppBarMessage(2, ref d);
@@ -739,7 +767,7 @@ namespace Frost
             if (!IsVisible || fsActive || AutoHideAlways || hwnd == IntPtr.Zero) return;
             var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
             if (!N.GetMonitorInfo(N.MonitorFromWindow(hwnd, 2), ref mi)) return;
-            if (mi.rcWork.Top < mon.Top + (int)Math.Round(H * dpi) - 1)
+            if (mi.rcWork.Top < mon.Top + (int)Math.Round(Reserve * dpi) - 1)
             {
                 if (abRegistered) UnregisterAppBar();
                 RegisterAppBar();

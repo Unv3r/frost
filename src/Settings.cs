@@ -289,6 +289,8 @@ namespace Frost
             Section(L.T("Davranış"));
             Group(
                 Row(L.T("Otomatik gizle"), null, Segmented(new[] { L.T("Pencere değince"), L.T("Her zaman"), L.T("Sadece tam ekranda") }, new[] { "smart", "always", "never" }, Cfg.autoHide, k => dock.SetAutoHide(k))),
+                Row(L.T("Stil", "Style"), L.T("Alta yapışık: ekranın alt kenarına boşluksuz oturur, alt köşeleri düzdür. Yüzen: alt kenardan biraz yukarıda, dört köşesi yuvarlak.", "Attached: sits flush on the bottom edge with square bottom corners. Floating: a little above the edge, all corners rounded."),
+                    Segmented(new[] { L.T("Alta yapışık", "Attached"), L.T("Yüzen", "Floating") }, new[] { "attached", "floating" }, Cfg.dockStyle ?? "attached", k => dock.SetDockStyle(k))),
                 Row(L.T("Fareyi izleyen Dock", "Dock follows the pointer"), L.T("Birden fazla ekran bağlıyken fareyi bir ekranın alt kenarına götürüp kısa süre beklet: Dock o ekrana geçer. Kapalıyken Dock ana ekranda kalır.", "With more than one display, rest the pointer on a display's bottom edge for a moment and the Dock moves there. When off, the Dock stays on the main display."),
                     Switch(Cfg.dockFollowsPointer, on => dock.SetDockFollowsPointer(on))),
                 Row(L.T("Pencereler Dock'un altına girmesin"), L.T("Büyütülmüş pencereler Dock'un üstünde durur"), Switch(Cfg.reserveSpace, on => dock.SetReserveSpace(on))),
@@ -318,6 +320,8 @@ namespace Frost
             Section(L.T("Menü çubuğu"));
             Group(
                 Row(L.T("Menü çubuğunu göster"), null, Switch(Cfg.menuBar, on => dock.SetMenuBar(on))),
+                Row(L.T("Stil", "Style"), L.T("Ada: ekranın ortasında, üstten biraz aşağıda duran siyah hap. Tam çubuk: ekranın üst kenarı boyunca uzanır.", "Island: a black pill floating at the top center. Full bar: spans the whole top edge."),
+                    Segmented(new[] { L.T("Ada", "Island"), L.T("Tam çubuk", "Full bar") }, new[] { "island", "bar" }, Cfg.menuBarStyle ?? "island", k => dock.SetMenuBarStyle(k))),
                 Row(L.T("Otomatik gizle"), L.T("Fare ekranın üst kenarına gelince görünür"), Switch(Cfg.menuBarAutoHide, on => dock.SetMenuBarAutoHide(on))),
                 Row(L.T("Tüm ekranlarda göster", "Show on all displays"), L.T("Birden fazla ekran bağlıyken her ekranın üstünde bir menü çubuğu olur; sistem tepsisi ana ekrandakinde durur.", "With more than one display, each display gets its own menu bar; the system tray stays on the main display's bar."),
                     Switch(Cfg.menuBarAllScreens, on => dock.SetMenuBarAllScreens(on))));

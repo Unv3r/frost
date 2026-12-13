@@ -48,6 +48,8 @@ namespace Frost
         public bool reserveSpace { get; set; }
         public string theme { get; set; }    // auto | light | dark
         public string glassMode { get; set; }   // auto | acrylic | blur | solid
+        public string dockStyle { get; set; }   // attached (alta yapışık, varsayılan) | floating (yüzen)
+        public string menuBarStyle { get; set; }   // island (ada, varsayılan) | bar (tam çubuk)
         public string language { get; set; } // auto | tr | en
         public string autoHide { get; set; } // smart (pencere değince) | always | never
         public int bottomGap { get; set; }
@@ -991,19 +993,24 @@ namespace Frost
 
         // ---------------------------------------------------------- arayüz
         double BgHeight { get { return cfg.iconSize + DotH + Pad * 2; } }
-        double WinHeight { get { return Math.Max(cfg.magnifiedSize, cfg.iconSize * 1.6) + DotH + Pad * 2 + cfg.bottomGap + 46; } }
+        // Alta yapışık Dock: ekranın alt kenarına boşluksuz oturur, alt köşeleri düzdür
+        bool Attached { get { return cfg.dockStyle != "floating"; } }
+        double DockGap { get { return Attached ? 0 : cfg.bottomGap; } }
+        CornerRadius BgRadius(double h) { double r = Math.Round(h * 0.3); return Attached ? new CornerRadius(r, r, 0, 0) : new CornerRadius(r); }
+        double WinHeight { get { return Math.Max(cfg.magnifiedSize, cfg.iconSize * 1.6) + DotH + Pad * 2 + DockGap + 46; } }
 
         void BuildUi()
         {
             rootGrid = new Grid();
-            dockGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, cfg.bottomGap) };
+            dockGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, DockGap) };
             dockShift = new TranslateTransform(0, shownState ? 0 : HiddenOffset);
             dockGrid.RenderTransform = dockShift;
             bg = new Border
             {
                 VerticalAlignment = VerticalAlignment.Bottom, Height = BgHeight,
-                CornerRadius = new CornerRadius(Math.Round(BgHeight * 0.3)),
-                Background = dockBg, BorderBrush = dockBorder, BorderThickness = new Thickness(cfg.glass ? GlassInset : 1),
+                CornerRadius = BgRadius(BgHeight),
+                Background = dockBg, BorderBrush = dockBorder,
+                BorderThickness = Attached ? new Thickness(cfg.glass ? GlassInset : 1, cfg.glass ? GlassInset : 1, cfg.glass ? GlassInset : 1, 0) : new Thickness(cfg.glass ? GlassInset : 1),
                 Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 3, Direction = 270, Opacity = dark ? 0.55 : 0.25, Color = Colors.Black }
             };
             panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Pad, 0, Pad, Pad) };
@@ -1239,7 +1246,7 @@ namespace Frost
         {
             if (!abRegistered) return;
             var m = DockMonitor;
-            int reserve = (int)Math.Round((BgHeight + cfg.bottomGap + 4) * dpi);
+            int reserve = (int)Math.Round((BgHeight + DockGap + (Attached ? 0 : 4)) * dpi);
             var d = Abd(); d.uEdge = 3;
             d.rc = new RECT { Left = m.Left, Right = m.Right, Bottom = m.Bottom, Top = m.Bottom - reserve };
             N.SHAppBarMessage(2, ref d);   // ABM_QUERYPOS
@@ -1934,7 +1941,7 @@ namespace Frost
 
         bool peek;
         DateTime lastOver = DateTime.MinValue;
-        double HiddenOffset { get { return BgHeight + cfg.bottomGap + 24; } }
+        double HiddenOffset { get { return BgHeight + DockGap + 24; } }
         bool WantHidden { get { return cfg.autoHide == "always" || fsActive || overlapActive || taskbarRevealed; } }
 
         // Gizlenmesi gerekiyorsa kayarak iner; fare ekranın en altına değince geri çıkar (macOS gibi)
@@ -2007,7 +2014,7 @@ namespace Frost
             double sh = dm.Bottom;
             double dockW = (baseTotal + Pad * 2) * dpi;
             double left = dm.Left + (dm.Right - dm.Left - dockW) / 2, right = left + dockW;
-            double top = sh - (BgHeight + cfg.bottomGap) * dpi;
+            double top = sh - (BgHeight + DockGap) * dpi;
             return r.Right > left && r.Left < right && r.Bottom > top + 2 && r.Top < sh;
         }
 
@@ -2193,7 +2200,10 @@ namespace Frost
             if (y >= DockMonitor.Bottom - 1) { ParkGlass(); return; }
             // cam, yuvarlak kenar şeridinin içinde kalsın (Windows'un camı en fazla ~8 px yuvarlatabiliyor)
             int inset = (int)Math.Round(GlassInset * dpi);
-            glass.SetBounds(x + inset, y + inset, w - inset * 2, h - inset * 2, 8);
+            if (Attached)   // alt kenar düz: cam ekranın altına taşar, Windows'un yuvarlattığı alt köşeler görünmez
+                glass.SetBounds(x + inset, y + inset, w - inset * 2, Math.Max(h - inset, DockMonitor.Bottom - y - inset) + 12, 8);
+            else
+                glass.SetBounds(x + inset, y + inset, w - inset * 2, h - inset * 2, 8);
         }
 
         // Sahip pencere gizlenirse Dock da gizlenir; bu yüzden camı gizlemek yerine ekran dışına alırız
@@ -3059,6 +3069,8 @@ namespace Frost
         }
 
         public void SetTheme(string t) { cfg.theme = t; SaveConfig(); RecreateAll(true); }
+        public void SetDockStyle(string st) { cfg.dockStyle = st; SaveConfig(); RecreateAll(true); }
+        public void SetMenuBarStyle(string st) { cfg.menuBarStyle = st; SaveConfig(); if (cfg.menuBar) { StopMenuBar(); StartMenuBar(); } }
         public void SetGlassMode(string m) { cfg.glassMode = m; MB.GlassMode = m; SaveConfig(); RecreateAll(true); }
         public string GlassMode { get { return cfg.glassMode ?? "auto"; } }
 
